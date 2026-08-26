@@ -1,0 +1,12 @@
+---@class IrisBinding The single config primitive.
+---@field when string|boolean|table|fun(state: IrisTargetState): boolean
+---@field target string Adapter name
+---@field effects IrisEffect[]
+---@field priority? number Overrides declaration order; default 0
+---@field disabled? boolean Set by iris when a broken effect disables its binding
+
+---@class IrisConfig
+---@field enabled? boolean Master switch, default true
+---@field fps? number 0 disables animation; static effects still apply. Default 30
+---@field quantize? number Colour levels per effect, default 64
+---@field bindings? IrisBinding[] The entire configuration surface
