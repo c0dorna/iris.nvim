@@ -55,6 +55,27 @@ local function contain_effect_failures(layer, matched)
   end
 end
 
+---Whether every effect in a binding is expressible on its target. Reports once
+---per binding and disables it, rather than letting the adapter fail per frame.
+---@param binding IrisBinding
+---@param kind string
+---@return boolean
+local function usable(binding, kind)
+  for _, effect in ipairs(binding.effects) do
+    local accepts_ok, accepted = pcall(adapters.accepts, kind, effect.kind)
+    if not accepts_ok or not accepted then
+      error_module.throw(
+        error_module.new(
+          const.code.INVALID_EFFECT,
+          ('target `%s` cannot express a %s effect (`%s`); binding disabled'):format(kind, effect.kind, effect.name)
+        )
+      )
+      return false
+    end
+  end
+  return true
+end
+
 ---Recomputes every target from current state. Idempotent by construction:
 ---matching converges and adapters repaint the same namespaces. Reads only
 ---`config.options`, which is live from require time, so this is safe at any
@@ -62,28 +83,48 @@ end
 function M.refresh()
   local enabled = config.options.enabled ~= false
   local animating = false
-  for _, target in ipairs(state.window_targets()) do
-    local adapter_ok, adapter_or_err = pcall(adapters.get, target.kind)
-    if adapter_ok then
-      local matched = enabled and resolve.resolve(config.options.bindings, state.target_state(target)) or {}
-      local paint_ok, err = pcall(function()
-        if #matched == 0 then
-          adapter_or_err.clear(target)
-        else
-          local layer = compose.layer(matched, base_lookup, { time = scheduler.now(), phase = 0, target = target })
-          adapter_or_err.realize(target, layer)
-          animating = animating or layer.animated
-          contain_effect_failures(layer, matched)
-        end
-      end)
-      if not paint_ok and not reported_targets[target_id(target)] then
-        reported_targets[target_id(target)] = true
-        error_module.throw(
-          error_module.new(
-            const.code.ADAPTER_FAILED,
-            'adapter `' .. target.kind .. '` failed on ' .. target_id(target) .. ': ' .. tostring(err)
+
+  for _, base_target in ipairs(state.window_targets()) do
+    local matched = enabled and resolve.resolve(config.options.bindings, state.target_state(base_target)) or {}
+
+    -- With only one adapter, binding.target could be ignored. Now a
+    -- binding is realized by the adapter it names, and any kind that stops
+    -- matching gets cleared, so removing a binding removes its paint.
+    local by_kind = {}
+    for _, binding in ipairs(matched) do
+      local kind = binding.target or 'window'
+      if not usable(binding, kind) then
+        binding.disabled = true
+      else
+        by_kind[kind] = by_kind[kind] or {}
+        table.insert(by_kind[kind], binding)
+      end
+    end
+
+    for _, kind in ipairs(adapters.kinds()) do
+      local target = vim.tbl_extend('force', vim.deepcopy(base_target), { kind = kind })
+      local bindings = by_kind[kind]
+      local adapter_ok, adapter_or_err = pcall(adapters.get, kind)
+      if adapter_ok then
+        local paint_ok, err = pcall(function()
+          if bindings == nil then
+            adapter_or_err.clear(target)
+          else
+            local layer = compose.layer(bindings, base_lookup, { time = scheduler.now(), phase = 0, target = target })
+            adapter_or_err.realize(target, layer)
+            animating = animating or layer.animated
+            contain_effect_failures(layer, bindings)
+          end
+        end)
+        if not paint_ok and not reported_targets[target_id(target)] then
+          reported_targets[target_id(target)] = true
+          error_module.throw(
+            error_module.new(
+              const.code.ADAPTER_FAILED,
+              'adapter `' .. kind .. '` failed on ' .. target_id(target) .. ': ' .. tostring(err)
+            )
           )
-        )
+        end
       end
     end
   end
