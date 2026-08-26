@@ -28,6 +28,9 @@ M.refresh = api.refresh
 ---Matched bindings and resolved colours for a target.
 M.inspect = api.inspect
 
+---A layer built from the matching chrome bindings, for statusline integrations.
+M.chrome_layer = api.chrome_layer
+
 ---Condition combinators: all_of, any_of, not_.
 M.when = api.when
 
