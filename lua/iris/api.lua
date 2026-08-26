@@ -11,6 +11,7 @@ local events = require('iris.const.events')
 local resolve = require('iris.engine.resolve')
 local compose = require('iris.engine.compose')
 local adapters = require('iris.adapters')
+local scheduler = require('iris.scheduler')
 local state = require('iris.state')
 
 ---Targets that already reported an adapter failure this session, so a broken
@@ -60,6 +61,7 @@ end
 ---point in startup, before or without `setup()`.
 function M.refresh()
   local enabled = config.options.enabled ~= false
+  local animating = false
   for _, target in ipairs(state.window_targets()) do
     local adapter_ok, adapter_or_err = pcall(adapters.get, target.kind)
     if adapter_ok then
@@ -68,8 +70,9 @@ function M.refresh()
         if #matched == 0 then
           adapter_or_err.clear(target)
         else
-          local layer = compose.layer(matched, base_lookup, { time = 0, phase = 0, target = target })
+          local layer = compose.layer(matched, base_lookup, { time = scheduler.now(), phase = 0, target = target })
           adapter_or_err.realize(target, layer)
+          animating = animating or layer.animated
           contain_effect_failures(layer, matched)
         end
       end)
@@ -84,6 +87,10 @@ function M.refresh()
       end
     end
   end
+  -- Idempotent by design, so calling it every refresh is the intended usage:
+  -- it starts the timer the first frame an animated binding matches, retunes
+  -- it when fps changes, and stops it as soon as nothing on screen animates.
+  scheduler.sync(animating, config.options.fps, M.refresh)
 end
 
 local function schedule_refresh()

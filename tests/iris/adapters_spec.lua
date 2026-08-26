@@ -64,6 +64,32 @@ describe('iris.adapters', function()
       assert.equals(0, vim.api.nvim_get_hl_ns({ winid = target.win }))
     end)
 
+    it('repaints an animated layer in place instead of allocating a namespace', function()
+      -- Needs a chromatic base: rainbow travels hue, and the white Normal from
+      -- before_each is a grey with no hue, so it would correctly not move.
+      vim.api.nvim_set_hl(0, 'Normal', { fg = 0x3366cc })
+      state.bump_generation()
+
+      local fx_rainbow = require('iris.fx').rainbow({ period = 1000 })
+      local target = state.window_targets()[1]
+      local adapter = adapters.get('window')
+
+      local function animated_layer(time)
+        return compose.layer({ { when = 'always', target = 'window', effects = { fx_rainbow } } }, function(name)
+          local snapshot = state.hl_snapshot()
+          return snapshot[name] and vim.deepcopy(snapshot[name]) or nil
+        end, { time = time, phase = 0, target = target })
+      end
+
+      adapter.realize(target, animated_layer(0))
+      local ns = vim.api.nvim_get_hl_ns({ winid = target.win })
+      local first = vim.api.nvim_get_hl(ns, { name = 'Normal', link = false }).fg
+
+      adapter.realize(target, animated_layer(500))
+      assert.equals(ns, vim.api.nvim_get_hl_ns({ winid = target.win }))
+      assert.is_true(vim.api.nvim_get_hl(ns, { name = 'Normal', link = false }).fg ~= first)
+    end)
+
     it('reuses the namespace for an identical layer key', function()
       local target = state.window_targets()[1]
       local adapter = adapters.get('window')

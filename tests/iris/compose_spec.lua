@@ -90,6 +90,11 @@ describe('iris.engine.compose', function()
     assert.equals(1, #layer.errors)
   end)
 
+  it('reports whether the layer animates', function()
+    assert.is_false(compose.layer({ binding({ fx.brightness(0.5) }) }, base, ctx).animated)
+    assert.is_true(compose.layer({ binding({ fx.rainbow() }) }, base, ctx).animated)
+  end)
+
   it('memoizes per group', function()
     local calls = 0
     local counting = {
