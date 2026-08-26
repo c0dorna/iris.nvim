@@ -28,6 +28,8 @@
 ---@field kind 'recolor'|'field'|'point'
 ---@field name string
 ---@field animated? boolean Whether output varies with `ctx.time`; drives the scheduler
+---@field blend? 'over'|'multiply'|'screen'|'add' How a field or point effect composites; default `over`
+---@field alpha? number Blend strength 0..1 for a field or point effect; default 1
 ---@field params table<string, number>
 ---@field meta? table<string, IrisEffectMeta> Per-param tuning metadata
 ---@field fn fun(sample: IrisSample, ctx: IrisCtx): IrisRgb|nil

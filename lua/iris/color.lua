@@ -147,4 +147,39 @@ function M.hsl_to_rgb(hsl)
   return { r = M.clamp((r + m) * 255 + 0.5), g = M.clamp((g + m) * 255 + 0.5), b = M.clamp((b + m) * 255 + 0.5) }
 end
 
+---Per-channel blend functions. Kept as a table so `blend` is a lookup rather
+---than a branch chain: this runs once per cell per frame.
+local BLEND = {
+  over = function(_, t)
+    return t
+  end,
+  multiply = function(b, t)
+    return b * t / 255
+  end,
+  screen = function(b, t)
+    return 255 - (255 - b) * (255 - t) / 255
+  end,
+  add = function(b, t)
+    return b + t
+  end,
+}
+
+---Blends `top` onto `base`, then mixes back toward `base` by `alpha`.
+---An unknown mode falls back to `over` instead of throwing: this runs per cell
+---per frame, so a throw here would be a per-frame storm. Constructors validate.
+---@param base IrisRgb
+---@param top IrisRgb
+---@param mode? 'over'|'multiply'|'screen'|'add'
+---@param alpha? number 0 leaves `base` untouched, 1 is the full blend
+---@return IrisRgb
+function M.blend(base, top, mode, alpha)
+  local f = BLEND[mode] or BLEND.over
+  alpha = alpha == nil and 1 or alpha
+  return {
+    r = M.clamp(base.r + (f(base.r, top.r) - base.r) * alpha),
+    g = M.clamp(base.g + (f(base.g, top.g) - base.g) * alpha),
+    b = M.clamp(base.b + (f(base.b, top.b) - base.b) * alpha),
+  }
+end
+
 return M
