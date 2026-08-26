@@ -1,0 +1,78 @@
+local M = {}
+
+local ok, _ = pcall(require, 'iris.error')
+if not ok then
+  return vim.api.nvim_err_writeln(require('iris.const.error').import)
+end
+
+---Whether the editor itself has OS focus. Flipped by FocusGained/FocusLost
+---autocmds wired in iris.api. Defaults to true so headless and pre-VimEnter
+---calls behave sensibly.
+---@type boolean
+M.editor_focused = true
+
+---Bumped on ColorScheme. Highlight snapshots and adapter namespaces embed the
+---generation in their keys, so a palette change invalidates every cache
+---without widening the adapter contract with an invalidate() method.
+---@type number
+M.generation = 0
+
+local snapshot_cache = { generation = -1, groups = nil }
+
+function M.bump_generation()
+  M.generation = M.generation + 1
+end
+
+---One `nvim_get_hl(0, {})` per generation (measured 1.57 ms for 1125 groups),
+---shared by compose's base lookup and the window adapter's paint pass.
+---@return table<string, table>
+function M.hl_snapshot()
+  if snapshot_cache.generation ~= M.generation then
+    snapshot_cache = { generation = M.generation, groups = vim.api.nvim_get_hl(0, {}) }
+  end
+  return snapshot_cache.groups
+end
+
+---@param win number
+---@return IrisViewport
+local function viewport_of(win)
+  return vim.api.nvim_win_call(win, function()
+    return {
+      topline = vim.fn.line('w0'),
+      botline = vim.fn.line('w$'),
+      width = vim.api.nvim_win_get_width(win),
+      height = vim.api.nvim_win_get_height(win),
+    }
+  end)
+end
+
+---Structured targets for every listed window. Never bare handles: cells and
+---void key off buf and viewport, so the shape exists from day one.
+---@return IrisTarget[]
+function M.window_targets()
+  local targets = {}
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    targets[#targets + 1] = {
+      kind = 'window',
+      win = win,
+      buf = vim.api.nvim_win_get_buf(win),
+      viewport = viewport_of(win),
+    }
+  end
+  return targets
+end
+
+---Snapshot of everything a condition predicate may read, taken with cheap
+---probes only. Pure resolution happens downstream of this.
+---@param target IrisTarget
+---@return IrisTargetState
+function M.target_state(target)
+  return {
+    focused = M.editor_focused and target.win == vim.api.nvim_get_current_win(),
+    mode = vim.fn.mode(),
+    filetype = vim.bo[target.buf].filetype,
+    floating = vim.api.nvim_win_get_config(target.win).relative ~= '',
+  }
+end
+
+return M
