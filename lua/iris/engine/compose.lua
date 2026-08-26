@@ -34,21 +34,34 @@ end
 ---@param ctx IrisCtx
 ---@return IrisLayer
 function M.layer(matched, base, ctx)
-  local effects, animated = {}, false
+  local effects, fields, points, animated = {}, {}, {}, false
   for bi, binding in ipairs(matched) do
     for _, effect in ipairs(binding.effects) do
+      local entry = { binding = bi, effect = effect }
       if effect.kind == 'recolor' then
-        effects[#effects + 1] = { binding = bi, effect = effect }
-        animated = animated or effect.animated == true
+        effects[#effects + 1] = entry
+      elseif effect.kind == 'field' then
+        fields[#fields + 1] = entry
+      elseif effect.kind == 'point' then
+        points[#points + 1] = entry
       end
+      animated = animated or effect.animated == true
     end
   end
 
   ---@class IrisLayer
   ---@field key string Cache key derived from the effect specs
   ---@field animated boolean Whether any composed effect varies with `ctx.time`
+  ---@field spatial boolean Whether any composed effect is position-driven
   ---@field errors { binding: number, effect: string, message: string }[]
-  local layer = { key = cache_key(effects), animated = animated, errors = {}, _cache = {}, _failed = {} }
+  local layer = {
+    key = cache_key(effects) .. '#' .. cache_key(fields) .. '#' .. cache_key(points),
+    animated = animated,
+    spatial = #fields > 0 or #points > 0,
+    errors = {},
+    _cache = {},
+    _failed = {},
+  }
 
   ---Runs the chain over one channel value. Failures are contained: a broken
   ---effect is recorded once and skipped, never thrown mid-paint.
@@ -96,13 +109,53 @@ function M.layer(matched, base, ctx)
     return def
   end
 
-  ---Spatial query, called as `layer:at(row, col)`. Recolor-only layers have no
-  ---positional colour, so this is nil here, and adapters must treat nil as "do
-  ---not paint". Defined with dot syntax and underscore args only to keep
-  ---luacheck quiet about the unused receiver and coordinates.
+  ---Blends one position-driven effect list into a single colour. Field and
+  ---point effects each produce colour independently, so they blend rather than
+  ---chain: the first contributor seeds the accumulator and the rest composite
+  ---onto it with their own mode and alpha. Failures are contained exactly as
+  ---in the recolor chain, recorded once and skipped, never thrown per cell.
+  ---@param list { binding: number, effect: IrisEffect }[]
+  ---@param row number
+  ---@param col number
   ---@return IrisRgb|nil
-  function layer.at(_, _row, _col)
-    return nil
+  local function run_blend(list, row, col)
+    local viewport = ctx.target and ctx.target.viewport or {}
+    local sample = { row = row, col = col, width = viewport.width or 1, height = viewport.height or 1 }
+    local acc = nil
+    for _, e in ipairs(list) do
+      if not layer._failed[e.effect] then
+        local call_ok, out = pcall(e.effect.fn, sample, ctx)
+        if call_ok and (out == nil or is_rgb(out)) then
+          if out ~= nil then
+            acc = acc == nil and out or color.blend(acc, out, e.effect.blend, e.effect.alpha)
+          end
+        else
+          layer._failed[e.effect] = true
+          layer.errors[#layer.errors + 1] = {
+            binding = e.binding,
+            effect = e.effect.name,
+            message = call_ok and 'returned a non-colour value' or tostring(out),
+          }
+        end
+      end
+    end
+    return acc
+  end
+
+  ---Dense background query, driven by `field` effects. A recolor-only layer
+  ---answers nil here by design. Defined with dot syntax and an ignored
+  ---receiver to keep luacheck quiet, still called as `layer:at(row, col)`.
+  ---@return IrisRgb|nil
+  function layer.at(_, row, col)
+    return #fields > 0 and run_blend(fields, row, col) or nil
+  end
+
+  ---Sparse foreground query, driven by `point` effects. Nil means do not paint.
+  ---Added beside `at` rather than widening it into a table, which would have
+  ---broken both the layer contract and quantize.
+  ---@return IrisRgb|nil
+  function layer.point_at(_, row, col)
+    return #points > 0 and run_blend(points, row, col) or nil
   end
 
   return layer

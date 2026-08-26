@@ -27,6 +27,26 @@ function M.get(kind)
   return adapter
 end
 
+---Which effect kinds a target can express. This is what `capabilities()` was
+---built for: it lets the engine refuse a field effect on a recolor-only target
+---with a clean error instead of a mystery.
+---@param kind string Target kind
+---@param effect_kind 'recolor'|'field'|'point'
+---@return boolean
+function M.accepts(kind, effect_kind)
+  local caps = M.get(kind).capabilities()
+  if effect_kind == 'recolor' then
+    return caps.recolor == true
+  end
+  return caps.spatial == true
+end
+
+---Registered kinds, in a stable order so refresh visits adapters predictably.
+---@return string[]
+function M.kinds()
+  return { 'window', 'cells', 'void' }
+end
+
 M.register('window', require('iris.adapters.window'))
 
 return M
