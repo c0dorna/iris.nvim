@@ -1,0 +1,271 @@
+*iris.txt*  Composable visual effects for Neovim
+
+Author:   Paulo Granthon
+License:  See LICENSE
+Requires: Neovim 0.10 or newer
+
+==============================================================================
+CONTENTS                                                        *iris-contents*
+
+    1. Introduction ................................ |iris-introduction|
+    2. Configuration ............................... |iris-configuration|
+    3. Bindings .................................... |iris-bindings|
+    4. Targets ..................................... |iris-targets|
+    5. Effects ..................................... |iris-effects|
+    6. Conditions .................................. |iris-conditions|
+    7. Commands .................................... |iris-commands|
+    8. API ......................................... |iris-api|
+    9. Integrations ................................ |iris-integrations|
+   10. About ...................................... |iris-about|
+
+==============================================================================
+1. INTRODUCTION                                             *iris-introduction*
+
+iris applies composable visual effects to configurable targets under
+configurable conditions. Dimming an unfocused pane and cycling a rainbow
+through the cursor in insert mode are the same mechanism with different
+arguments.
+
+Two properties shape everything else:
+
+Colour maths is multiplicative, never a flat per-channel offset. A flat offset
+punishes already-dark colours and clamps backgrounds to black before body text
+becomes dim, which on a transparent pane reads as a hole in the wallpaper.
+Multiplicative scaling dims proportionally and never clamps.
+
+iris never invents a background. A group with no background keeps none, in
+every namespace, so terminal transparency survives.
+
+iris is not a colorscheme. It transforms whatever colours are already loaded
+and depends on no colorscheme.
+
+==============================================================================
+2. CONFIGURATION                                           *iris-configuration*
+
+>lua
+    require('iris').setup({
+      enabled = true,
+      fps = 30,
+      quantize = 64,
+      bindings = {
+        {
+          when = 'unfocused',
+          target = 'window',
+          effects = { require('iris.fx').brightness(0.5) },
+        },
+      },
+    })
+<
+                                                            *iris-config-fields*
+enabled     (boolean, default true) Master switch.
+
+fps         (number, default 30) Animation frame rate. 0 disables animation
+            entirely; static effects still apply. No timer exists unless an
+            animated binding is actually on screen.
+
+quantize    (number, default 64) Colour levels per effect for spatial output.
+            Trades banding for CPU. No effect ever generates one highlight
+            group per cell.
+
+bindings    (list) The entire configuration surface. See |iris-bindings|.
+
+List-valued fields are replaced wholesale rather than merged index by index, so
+a shorter user list never inherits the tail of the default.
+
+==============================================================================
+3. BINDINGS                                                     *iris-bindings*
+
+A binding is one table: >lua
+    { when = <condition>, target = <target>, effects = { ... }, priority = 0 }
+<
+Conditions are predicates over observable state, and iris recomputes rather
+than toggling. This buys three properties an imperative approach cannot:
+recomputation converges, so there is no drift; two bindings matching at once is
+normal rather than a conflict; and windows that existed before iris loaded are
+evaluated like any other.
+
+`priority` overrides declaration order, higher first. Bindings with equal
+priority keep declaration order.
+
+==============================================================================
+4. TARGETS                                                       *iris-targets*
+
+Five rendering paths with different capabilities.
+
+`window`    A highlight namespace per window. Expresses `recolor` only:
+          semantic groups have no position.
+
+`cells`     Extmarks over buffer text. Expresses `field` and `point`.
+
+`void`      Virtual text in the space past end of line, including whole empty
+          lines. Expresses `field`. Separate from `cells` because it inserts
+          content rather than recolouring existing content.
+
+`chrome`    Statusline, tabline and winbar. Expresses every kind: its groups
+          have names, and it can emit positioned segments.
+
+`cursor`    `guicursor` plus a named highlight group. Expresses `recolor`.
+
+A target that cannot express an effect refuses it with a clear error and
+disables that binding, rather than failing silently or once per frame.
+
+`cursor` and `chrome` are global rather than window-scoped. The cursor is
+singular, and under 'laststatus' 3 there is one statusline for the editor.
+
+==============================================================================
+5. EFFECTS                                                       *iris-effects*
+
+Effects are pure functions over a sample and an injected context, returning a
+colour or nil. Three kinds, and the kind decides composition.
+
+`recolor` consumes an existing colour and is position-blind. These chain, in
+declaration order.
+
+`field` is dense, position-driven, and paints backgrounds. `point` is sparse,
+position-driven, and paints foregrounds. Both blend rather than chain, since
+each produces colour independently, and both accept `blend` (`over`, `multiply`,
+`screen`, `add`) and `alpha`.
+
+Per-cell modulation of syntax foregrounds is deliberately out of scope: it
+requires resolving the underlying colour per cell, measured at 104ms per frame
+with treesitter attached.
+
+                                                          *iris.fx.brightness()*
+fx.brightness({factor})
+        Multiplicative brightness. `factor` 0..2, 1 is identity.
+
+                                                          *iris.fx.saturation()*
+fx.saturation({factor})
+        Pulls channels toward the luma grey. `factor` 0..2, 0 is greyscale.
+
+                                                         *iris.fx.temperature()*
+fx.temperature({shift})
+        Warm or cool shift. `shift` -1..1.
+
+                                                             *iris.fx.rainbow()*
+fx.rainbow({opts})
+        Animated hue rotation. `opts.period` in milliseconds, `opts.strength`
+        0..1. Keeps the sample's saturation and lightness, so it works under
+        any colorscheme and leaves greys untouched.
+
+                                                               *iris.fx.solar()*
+fx.solar({opts})
+        A warm light source drifting through the window. `field`, animated.
+        `opts.period`, `opts.radius`, `opts.intensity`.
+
+                                                             *iris.fx.oceanic()*
+fx.oceanic({opts})
+        A travelling wave across the surface. `field`, animated.
+        `opts.period`, `opts.frequency`, `opts.intensity`.
+
+                                                              *iris.fx.galaxy()*
+fx.galaxy({opts})
+        A sparse starfield. `point`, animated. `opts.period`, `opts.density`
+        0..1, `opts.hue`. Stars hold still and only their brightness breathes.
+
+                                                              *iris.fx.custom()*
+fx.custom({spec})
+        Wraps a user-supplied effect. `spec` needs `kind`, `name` and `fn`, and
+        may carry `params`, `meta`, `animated`, `blend` and `alpha`. Custom
+        effects share the built-in shape, so there is no privileged path.
+
+An effect must never read a clock. Time arrives through `ctx.time`, which is
+what makes every animation deterministic and testable without a timer.
+
+An effect that throws or returns a non-colour disables its own binding and
+reports once, rather than corrupting the composed layer or reporting per frame.
+
+==============================================================================
+6. CONDITIONS                                                 *iris-conditions*
+
+Built-ins: `focused`, `unfocused`, `always` (or the boolean `true`),
+`mode:{prefix}`, `filetype:{ft}`, `floating`.
+
+Combinators, exposed as `require('iris').when`: >lua
+    when.all_of('focused', 'filetype:lua')
+    when.any_of('mode:i', 'mode:v')
+    when.not_('floating')
+<
+A function is the escape hatch: >lua
+    { when = function(state) return state.filetype ~= 'help' end, ... }
+<
+The state passed in carries `focused`, `mode`, `filetype` and `floating`.
+
+iris derives its autocmd subscriptions from the conditions and targets actually
+in use. With no `mode:` condition, `ModeChanged` is never subscribed. A function
+condition is opaque, so it subscribes the superset.
+
+==============================================================================
+7. COMMANDS                                                     *iris-commands*
+
+                                                                        *:Iris*
+:Iris enable            Turn iris on and repaint.
+:Iris disable           Turn iris off and clear every target.
+:Iris toggle            Flip the master switch.
+:Iris refresh           Recompute every target.
+:Iris inspect           Print matched bindings and resolved colours for the
+                        current window.
+:Iris tune {effect}     Adjust a numeric parameter live on real buffers.
+                        Arrows adjust, <CR> accepts and prints the config line
+                        to paste, <Esc> restores the original value.
+
+==============================================================================
+8. API                                                               *iris-api*
+
+                                                                *iris.setup()*
+iris.setup({opts})      Replace the configuration, rewire autocmds, repaint.
+
+                                                               *iris.extend()*
+iris.extend({opts})     Merge into the configuration, rewire, repaint.
+
+                                    *iris.enable()* *iris.disable()* *iris.toggle()*
+iris.enable() iris.disable() iris.toggle()
+                        Master switch.
+
+                                                              *iris.refresh()*
+iris.refresh()          Recompute every target. Idempotent by construction, and
+                        safe at any point in startup, including from a
+                        `plugin/` script, because recomputation never depends
+                        on deferred initialization having run.
+
+                                                              *iris.inspect()*
+iris.inspect({target})  Matched bindings, cache key and resolved colours.
+                        Defaults to the current window.
+
+                                                         *iris.chrome_layer()*
+iris.chrome_layer()     A layer built from the matching `chrome` bindings, for
+                        statusline integrations. nil when nothing targets
+                        chrome or iris is disabled, so an integration knows to
+                        leave the palette alone.
+
+==============================================================================
+9. INTEGRATIONS                                             *iris-integrations*
+
+iris never writes 'statusline'; your statusline plugin owns it. iris instead
+transforms the palette that plugin already published, caching the pristine copy
+so reapplying never compounds. Terminal colour slots are left alone, since a
+cterm index is not a colour iris can transform.
+
+vim-airline: >vim
+    let g:airline_theme = 'iris'
+<
+lualine: >lua
+    require('lualine').setup({
+      options = { theme = require('iris.integrations.lualine').theme() },
+    })
+<
+Both integrations are inert when their plugin is absent. iris depends on
+neither.
+
+==============================================================================
+10. ABOUT                                                          *iris-about*
+
+The name: the aperture that controls light, and the Greek goddess of the
+rainbow. Both halves of the plugin.
+
+Command line highlighting is deferred indefinitely. It would require
+|vim.ui_attach()| with `ext_cmdline`, which means iris stops decorating the
+command line and starts being it, reimplementing rendering, wildmenu and
+incsearch display, and colliding with `noice.nvim`.
+
+vim:tw=78:ts=8:noet:ft=help:norl:
