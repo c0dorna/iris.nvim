@@ -48,5 +48,7 @@ function M.kinds()
 end
 
 M.register('window', require('iris.adapters.window'))
+M.register('cells', require('iris.adapters.cells'))
+M.register('void', require('iris.adapters.void'))
 
 return M
