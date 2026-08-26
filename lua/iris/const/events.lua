@@ -26,6 +26,15 @@ M.spatial_events = { 'WinScrolled', 'WinResized', 'TextChanged', 'TextChangedI' 
 ---@type table<string, boolean>
 M.spatial_targets = { cells = true, void = true }
 
+---Events a target kind needs regardless of its condition. The cursor is the
+---interesting case: `target = 'cursor'` is almost always mode-sensitive, so the
+---target alone is reason enough to want ModeChanged.
+---@type table<string, string[]>
+M.target_events = {
+  cursor = { 'ModeChanged' },
+  chrome = { 'WinEnter', 'WinResized' },
+}
+
 ---@param when any
 ---@param into table<string, boolean>
 local function collect(when, into)
@@ -59,6 +68,9 @@ function M.for_bindings(bindings)
       for _, e in ipairs(M.spatial_events) do
         set[e] = true
       end
+    end
+    for _, e in ipairs(M.target_events[b.target] or {}) do
+      set[e] = true
     end
   end
   return vim.tbl_keys(set)

@@ -1,0 +1,105 @@
+local M = {}
+
+local ok, _ = pcall(require, 'iris.error')
+if not ok then
+  return vim.api.nvim_err_writeln(require('iris.const.error').import)
+end
+
+---The group iris derives the cursor colour from. iris never writes this group,
+---only reads it, which is what keeps `realize` idempotent: the source stays
+---pristine no matter how many frames run.
+local SOURCE = 'Cursor'
+
+---The group iris publishes and points `guicursor` at.
+local TARGET_GROUP = 'IrisCursor'
+
+---Saved `guicursor` from before iris touched it, so clear is exact rather than
+---a guess at the default.
+---@type string|nil
+local original_guicursor = nil
+
+---@return { recolor: boolean, spatial: boolean }
+function M.capabilities()
+  return { recolor = true, spatial = false }
+end
+
+---Whether a `guicursor` attribute is a shape or blink setting rather than a
+---highlight group name. Everything that is not one of these is a group
+---reference, and the group is the only part that is iris's business.
+---@param attr string
+---@return boolean
+local function is_shape_or_blink(attr)
+  return attr == 'block'
+    or attr == 'none'
+    or attr:match('^hor%d+$') ~= nil
+    or attr:match('^ver%d+$') ~= nil
+    or attr:match('^blinkwait%d+$') ~= nil
+    or attr:match('^blinkon%d+$') ~= nil
+    or attr:match('^blinkoff%d+$') ~= nil
+end
+
+---Repoints every mode block at `IrisCursor`, preserving the shapes and blink
+---timings the user configured.
+---@param spec string
+---@return string
+local function repoint(spec)
+  local out = {}
+  for _, block in ipairs(vim.split(spec, ',', { plain = true })) do
+    if block ~= '' then
+      local modes, attrs = block:match('^([^:]+):(.*)$')
+      if modes == nil then
+        out[#out + 1] = block
+      else
+        local kept = {}
+        for _, attr in ipairs(vim.split(attrs, '-', { plain = true })) do
+          if is_shape_or_blink(attr) then
+            kept[#kept + 1] = attr
+          end
+        end
+        kept[#kept + 1] = TARGET_GROUP
+        out[#out + 1] = modes .. ':' .. table.concat(kept, '-')
+      end
+    end
+  end
+  return table.concat(out, ',')
+end
+
+---The cursor is global and singular: it ignores window scoping entirely, so
+---this acts for the current window only. Running it per window would make each
+---window's clear undo the previous one's realize.
+---@param target IrisTarget
+---@param layer IrisLayer
+function M.realize(target, layer)
+  if target.win ~= vim.api.nvim_get_current_win() then
+    return
+  end
+
+  local resolved = layer:for_group(SOURCE)
+  if resolved == nil then
+    return
+  end
+
+  vim.api.nvim_set_hl(0, TARGET_GROUP, resolved)
+
+  if original_guicursor == nil then
+    original_guicursor = vim.o.guicursor
+  end
+  local repointed = repoint(original_guicursor)
+  -- Assigning guicursor every frame would cost a redraw per frame for no change.
+  if vim.o.guicursor ~= repointed then
+    vim.o.guicursor = repointed
+  end
+end
+
+---@param target IrisTarget
+function M.clear(target)
+  if target.win ~= vim.api.nvim_get_current_win() then
+    return
+  end
+  if original_guicursor ~= nil then
+    vim.o.guicursor = original_guicursor
+    original_guicursor = nil
+  end
+end
+
+return M
