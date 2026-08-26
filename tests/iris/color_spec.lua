@@ -53,4 +53,24 @@ describe('iris.color', function()
     local once = color.quantize({ r = 137, g = 42, b = 250 }, 64)
     assert.same(once, color.quantize(once, 64))
   end)
+
+  it('round-trips rgb through hsl', function()
+    for _, hex in ipairs({ '#ff0000', '#00ff00', '#0000ff', '#808080', '#123456', '#ffffff', '#000000' }) do
+      local rgb = color.hex_to_rgb(hex)
+      local back = color.hsl_to_rgb(color.rgb_to_hsl(rgb))
+      assert.is_true(math.abs(back.r - rgb.r) <= 1)
+      assert.is_true(math.abs(back.g - rgb.g) <= 1)
+      assert.is_true(math.abs(back.b - rgb.b) <= 1)
+    end
+  end)
+
+  it('reports greys as unsaturated', function()
+    assert.equals(0, color.rgb_to_hsl({ r = 128, g = 128, b = 128 }).s)
+  end)
+
+  it('places primary hues where they belong', function()
+    assert.equals(0, color.rgb_to_hsl(color.hex_to_rgb('#ff0000')).h)
+    assert.equals(120, color.rgb_to_hsl(color.hex_to_rgb('#00ff00')).h)
+    assert.equals(240, color.rgb_to_hsl(color.hex_to_rgb('#0000ff')).h)
+  end)
 end)
