@@ -33,6 +33,44 @@ function M.get(name)
   return constructors[name]
 end
 
+---How to build each effect from a single number, for `:Iris apply` and any
+---other caller that has a name and at most one value. Scalar effects take the
+---number directly; the rest take it under their most interesting key. The
+---defaults are what a bare `:Iris apply <target> <effect>` produces, chosen to
+---be visible rather than subtle.
+---@type table<string, { scalar?: boolean, key?: string, default: number }>
+local PRIMARY = {
+  brightness = { scalar = true, default = 0.5 },
+  saturation = { scalar = true, default = 0.5 },
+  temperature = { scalar = true, default = 0.3 },
+  rainbow = { key = 'period', default = 2000 },
+  solar = { key = 'period', default = 12000 },
+  oceanic = { key = 'period', default = 9000 },
+  galaxy = { key = 'density', default = 0.05 },
+}
+
+---Every registered effect name, sorted, for command completion.
+---@return string[]
+function M.names()
+  local out = vim.tbl_keys(constructors)
+  table.sort(out)
+  return out
+end
+
+---Builds an effect from a name and at most one number, bridging the two
+---constructor shapes so a caller with a string does not need to know which.
+---@param name string
+---@param value? number
+---@return IrisEffect|nil
+function M.build(name, value)
+  local ctor, spec = constructors[name], PRIMARY[name]
+  if ctor == nil or spec == nil then
+    return nil
+  end
+  local resolved = value == nil and spec.default or value
+  return spec.scalar and ctor(resolved) or ctor({ [spec.key] = resolved })
+end
+
 ---Wraps a user-supplied spec, validating the shared shape. Custom effects get
 ---no privileged path: the returned table is the same shape as a built-in.
 ---@param spec table
