@@ -55,8 +55,20 @@ describe('iris.api', function()
     end)
   end)
 
-  it('dims the unfocused window with the default binding', function()
+  it('paints nothing until a binding asks for it', function()
     iris.setup({})
+    vim.cmd('vsplit')
+    iris.refresh()
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      assert.equals(0, vim.api.nvim_get_hl_ns({ winid = win }))
+    end
+  end)
+
+  it('dims the unfocused window when the user configures it', function()
+    local fx = require('iris.fx')
+    iris.setup({
+      bindings = { { when = 'unfocused', target = 'window', effects = { fx.brightness(0.5) } } },
+    })
     vim.cmd('vsplit')
     local focused = vim.api.nvim_get_current_win()
     iris.refresh()
@@ -75,7 +87,8 @@ describe('iris.api', function()
   end)
 
   it('keeps Normal background absent in both namespaces', function()
-    iris.setup({})
+    local fx = require('iris.fx')
+    iris.setup({ bindings = { { when = 'unfocused', target = 'window', effects = { fx.brightness(0.5) } } } })
     vim.cmd('vsplit')
     iris.refresh()
     for _, win in ipairs(vim.api.nvim_list_wins()) do
@@ -87,7 +100,8 @@ describe('iris.api', function()
   end)
 
   it('disable clears every window and toggle round-trips', function()
-    iris.setup({})
+    local fx = require('iris.fx')
+    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { fx.brightness(0.5) } } } })
     vim.cmd('vsplit')
     iris.refresh()
     iris.disable()
@@ -125,7 +139,8 @@ describe('iris.api', function()
   end)
 
   it('inspect reports matched bindings and resolved colours', function()
-    iris.setup({})
+    local fx = require('iris.fx')
+    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { fx.brightness(0.5) } } } })
     vim.cmd('vsplit')
     vim.cmd('wincmd p')
     local report = iris.inspect()

@@ -39,6 +39,10 @@ local original = {}
 ---@type table<number, string>
 local rendered = {}
 
+---Segment groups this adapter has published, so it can take them back.
+---@type table<string, boolean>
+local generated = {}
+
 ---@return { recolor: boolean, spatial: boolean }
 function M.capabilities()
   return { recolor = true, spatial = true }
@@ -82,6 +86,7 @@ local function render_segments(target, layer)
   end
 
   for i, rgb in ipairs(strip.colors) do
+    generated['IrisChrome' .. i] = true
     vim.api.nvim_set_hl(0, 'IrisChrome' .. i, { bg = color.rgb_to_num(rgb) })
   end
 
@@ -130,6 +135,21 @@ function M.clear(target)
   end
   original = {}
   rendered[target.win] = nil
+end
+
+---Restores the chrome groups and releases the generated segment groups. Unlike
+---`clear` this ignores which window is current, because a reset has to land
+---even if focus moved since the paint.
+function M.cleanup()
+  for name, def in pairs(original) do
+    vim.api.nvim_set_hl(0, name, def)
+  end
+  original = {}
+  for name in pairs(generated) do
+    vim.api.nvim_set_hl(0, name, {})
+  end
+  generated = {}
+  rendered = {}
 end
 
 return M

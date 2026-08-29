@@ -22,6 +22,10 @@ describe('iris.scheduler', function()
       assert.is_true(scheduler.should_pause(probe({ focused = false })))
     end)
 
+    it('keeps running unfocused when the user opts out of pausing', function()
+      assert.is_false(scheduler.should_pause(probe({ focused = false }), false))
+    end)
+
     it('pauses while a macro records or executes', function()
       assert.is_true(scheduler.should_pause(probe({ recording = true })))
       assert.is_true(scheduler.should_pause(probe({ executing = true })))
@@ -87,15 +91,23 @@ describe('iris.scheduler', function()
       assert.equals(100, scheduler.interval())
     end)
 
-    it('advances the clock only while running', function()
+    -- Monotonic on purpose. An animated effect reads elapsed time, so rewinding
+    -- the clock on a stop/start cycle makes the hue visibly snap mid-cycle.
+    it('advances the clock and never rewinds it across a stop', function()
+      scheduler.reset_clock()
       assert.equals(0, scheduler.now())
       scheduler.sync(true, 30, function() end)
       vim.wait(100, function()
         return scheduler.now() > 0
       end)
-      assert.is_true(scheduler.now() > 0)
+      local running = scheduler.now()
+      assert.is_true(running > 0)
+
       scheduler.stop()
-      assert.equals(0, scheduler.now())
+      assert.is_true(scheduler.now() >= running)
+
+      scheduler.sync(true, 30, function() end)
+      assert.is_true(scheduler.now() >= running)
     end)
 
     it('actually fires the callback', function()

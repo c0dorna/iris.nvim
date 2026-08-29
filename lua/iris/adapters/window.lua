@@ -65,4 +65,15 @@ function M.clear(target)
   end
 end
 
+---Forgets every painted namespace, so the next realize repaints from the
+---current base rather than reusing a namespace painted under an older one.
+function M.cleanup()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_is_valid(win) then
+      vim.api.nvim_win_set_hl_ns(win, 0)
+    end
+  end
+  painted = {}
+end
+
 return M

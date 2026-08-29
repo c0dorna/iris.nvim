@@ -11,6 +11,10 @@ local quantize = require('iris.engine.quantize')
 
 local ns = vim.api.nvim_create_namespace('iris:void')
 
+---Highlight groups this adapter has published, so it can take them back.
+---@type table<string, boolean>
+local generated = {}
+
 ---@return number
 function M.namespace()
   return ns
@@ -42,6 +46,7 @@ function M.realize(target, layer)
   local names = {}
   for i, rgb in ipairs(field.colors) do
     names[i] = 'IrisVoid' .. i
+    generated[names[i]] = true
     vim.api.nvim_set_hl(0, names[i], { bg = color.rgb_to_num(rgb) })
   end
 
@@ -88,6 +93,14 @@ function M.clear(target)
   if vim.api.nvim_buf_is_valid(target.buf) then
     vim.api.nvim_buf_clear_namespace(target.buf, ns, 0, -1)
   end
+end
+
+---Releases every group this adapter published; see the note in `cells`.
+function M.cleanup()
+  for name in pairs(generated) do
+    vim.api.nvim_set_hl(0, name, {})
+  end
+  generated = {}
 end
 
 return M

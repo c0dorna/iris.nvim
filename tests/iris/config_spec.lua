@@ -11,11 +11,14 @@ describe('iris.config', function()
     assert.is_true(options.enabled)
     assert.equals(30, options.fps)
     assert.equals(64, options.quantize)
-    assert.equals(1, #options.bindings)
-    assert.equals('unfocused', options.bindings[1].when)
-    assert.equals('window', options.bindings[1].target)
-    assert.equals('brightness', options.bindings[1].effects[1].name)
-    assert.equals('saturation', options.bindings[1].effects[2].name)
+    assert.is_true(options.pause_on_focus_lost)
+    assert.is_nil(options.unfocused_fps)
+  end)
+
+  -- iris recolours the whole editor. Shipping a binding would mean installing
+  -- the plugin changes how Neovim looks before the user has asked for anything.
+  it('ships no bindings at all', function()
+    assert.same({}, config.setup().bindings)
   end)
 
   it('discards previous options on setup', function()
@@ -68,7 +71,7 @@ describe('iris.config', function()
 
     local fresh = config.defaults()
     assert.equals(30, fresh.fps)
-    assert.equals(1, #fresh.bindings)
+    assert.equals(0, #fresh.bindings)
   end)
 
   it('has live options at require time, before any setup call', function()

@@ -11,6 +11,10 @@ local quantize = require('iris.engine.quantize')
 
 local ns = vim.api.nvim_create_namespace('iris:cells')
 
+---Highlight groups this adapter has published, so it can take them back.
+---@type table<string, boolean>
+local generated = {}
+
 ---@return number
 function M.namespace()
   return ns
@@ -31,9 +35,20 @@ local function define_groups(prefix, colors, channel)
   local names = {}
   for i, rgb in ipairs(colors) do
     names[i] = prefix .. i
+    generated[names[i]] = true
     vim.api.nvim_set_hl(0, names[i], { [channel] = color.rgb_to_num(rgb) })
   end
   return names
+end
+
+---Releases every group this adapter published. Without this the groups outlive
+---a reset, and after a colorscheme generation bump they would be read back as
+---if they were part of the user's theme.
+function M.cleanup()
+  for name in pairs(generated) do
+    vim.api.nvim_set_hl(0, name, {})
+  end
+  generated = {}
 end
 
 ---@param target IrisTarget

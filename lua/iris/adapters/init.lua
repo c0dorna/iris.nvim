@@ -41,6 +41,18 @@ function M.accepts(kind, effect_kind)
   return caps.spatial == true
 end
 
+---Hands every adapter that owns global state a chance to give it back.
+---Called on reset and disable: `clear` only unpaints one target, while the
+---groups adapters publish into the global namespace outlive any single target.
+function M.cleanup_all()
+  for _, kind in ipairs(M.kinds()) do
+    local adapter = registry[kind]
+    if adapter ~= nil and type(adapter.cleanup) == 'function' then
+      pcall(adapter.cleanup)
+    end
+  end
+end
+
 ---Registered kinds, in a stable order so refresh visits adapters predictably.
 ---@return string[]
 function M.kinds()
