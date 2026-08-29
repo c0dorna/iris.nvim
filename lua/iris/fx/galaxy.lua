@@ -26,15 +26,15 @@ end
 ---still and only their brightness breathes; a starfield that re-rolls every
 ---frame reads as noise. Returns nil almost everywhere, which the adapter must
 ---honour by leaving those cells untouched.
----@param opts? { period?: number, density?: number, hue?: number, blend?: string, alpha?: number }
+---@param opts? { speed?: number, density?: number, hue?: number, blend?: string, alpha?: number }
 ---@return IrisEffect
 function M.new(opts)
   opts = opts or {}
-  local period, density = opts.period or 4000, opts.density or 0.04
+  local speed, density = opts.speed or 0.25, opts.density or 0.04
   local hue, blend, alpha = opts.hue or 210, opts.blend or 'over', opts.alpha == nil and 1 or opts.alpha
 
-  if type(period) ~= 'number' or period <= 0 then
-    error(error_module.new(const.code.INVALID_EFFECT, 'galaxy: period must be a positive number of milliseconds'))
+  if type(speed) ~= 'number' or speed < 0 then
+    error(error_module.new(const.code.INVALID_EFFECT, 'galaxy: speed must be a number >= 0 (cycles per second)'))
   end
   if type(density) ~= 'number' or density < 0 or density > 1 then
     error(error_module.new(const.code.INVALID_EFFECT, 'galaxy: density must be a number in 0..1'))
@@ -46,12 +46,12 @@ function M.new(opts)
   return {
     kind = 'point',
     name = 'galaxy',
-    animated = true,
+    animated = speed > 0,
     blend = blend,
     alpha = alpha,
-    params = { period = period, density = density, hue = hue },
+    params = { speed = speed, density = density, hue = hue },
     meta = {
-      period = { min = 500, max = 20000, step = 250 },
+      speed = { min = 0, max = 4, step = 0.05 },
       density = { min = 0, max = 1, step = 0.01 },
       hue = { min = 0, max = 360, step = 5 },
     },
@@ -63,7 +63,7 @@ function M.new(opts)
       -- Each star gets its own phase offset, so the field shimmers instead of
       -- pulsing in unison.
       local offset = hash01(sample.row, sample.col, 2)
-      local twinkle = 0.5 + 0.5 * math.sin(2 * math.pi * ((ctx.time % period) / period + offset))
+      local twinkle = 0.5 + 0.5 * math.sin(2 * math.pi * (ctx.time / 1000 * speed + offset))
       return color.hsl_to_rgb({ h = hue + 40 * offset, s = 0.25, l = 0.55 + 0.4 * twinkle })
     end,
   }

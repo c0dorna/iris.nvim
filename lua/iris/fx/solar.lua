@@ -7,25 +7,26 @@ end
 
 local color = require('iris.color')
 local const = require('iris.const.error')
+local noise = require('iris.noise')
 
 local VALID_BLEND = { over = true, multiply = true, screen = true, add = true }
 
----A warm light source drifting through the window. Dense by construction: a
----field always answers, even far from the centre, where it answers with the
----near-black tail of the ramp.
----Positions are normalized to 0..1 so the effect reads the same at any size.
----@param opts? { period?: number, radius?: number, intensity?: number, blend?: string, alpha?: number }
+---A drifting field of warm plasma: fractal noise pushed through a heat ramp,
+---with the layers moving at different rates so the surface churns instead of
+---sliding rigidly. Dense by construction, like any field.
+---Positions normalize to 0..1, and the field scrolls rather than looping.
+---@param opts? { speed?: number, scale?: number, intensity?: number, blend?: string, alpha?: number }
 ---@return IrisEffect
 function M.new(opts)
   opts = opts or {}
-  local period, radius = opts.period or 12000, opts.radius or 0.6
+  local speed, scale = opts.speed or 0.08, opts.scale or 2.2
   local intensity, blend, alpha = opts.intensity or 0.35, opts.blend or 'over', opts.alpha == nil and 1 or opts.alpha
 
-  if type(period) ~= 'number' or period <= 0 then
-    error(error_module.new(const.code.INVALID_EFFECT, 'solar: period must be a positive number of milliseconds'))
+  if type(speed) ~= 'number' or speed < 0 then
+    error(error_module.new(const.code.INVALID_EFFECT, 'solar: speed must be a number >= 0'))
   end
-  if type(radius) ~= 'number' or radius <= 0 then
-    error(error_module.new(const.code.INVALID_EFFECT, 'solar: radius must be a positive number'))
+  if type(scale) ~= 'number' or scale <= 0 then
+    error(error_module.new(const.code.INVALID_EFFECT, 'solar: scale must be a positive number'))
   end
   if type(intensity) ~= 'number' or intensity < 0 or intensity > 1 then
     error(error_module.new(const.code.INVALID_EFFECT, 'solar: intensity must be a number in 0..1'))
@@ -37,24 +38,29 @@ function M.new(opts)
   return {
     kind = 'field',
     name = 'solar',
-    animated = true,
+    animated = speed > 0,
     blend = blend,
     alpha = alpha,
-    params = { period = period, radius = radius, intensity = intensity },
+    params = { speed = speed, scale = scale, intensity = intensity },
     meta = {
-      period = { min = 1000, max = 60000, step = 500 },
-      radius = { min = 0.1, max = 2, step = 0.05 },
+      speed = { min = 0, max = 4, step = 0.01 },
+      scale = { min = 0.5, max = 10, step = 0.1 },
       intensity = { min = 0, max = 1, step = 0.05 },
     },
     fn = function(sample, ctx)
       local x = (sample.col - 1) / math.max(1, sample.width - 1)
       local y = (sample.row - 1) / math.max(1, sample.height - 1)
-      local t = 2 * math.pi * ((ctx.time % period) / period)
-      local dx, dy = x - (0.5 + 0.3 * math.cos(t)), y - (0.5 + 0.3 * math.sin(t))
-      local heat = math.max(0, 1 - math.sqrt(dx * dx + dy * dy) / radius)
-      -- Hue walks red to gold as heat rises, so the core reads hotter than the
-      -- rim rather than just brighter.
-      return color.hsl_to_rgb({ h = 8 + 46 * heat, s = 0.85, l = intensity * heat * heat })
+      local drift = ctx.time / 1000 * speed
+
+      -- Two fields at different rates and directions. One alone slides as a
+      -- rigid sheet; the difference between them churns.
+      local a = noise.fbm(x * scale + drift, y * scale * 0.8 - drift * 0.6, 4)
+      local b = noise.fbm(x * scale * 1.7 - drift * 0.4, y * scale * 1.3 + drift * 0.9, 3)
+      local heat = math.max(0, math.min(1, a * 0.65 + b * 0.55 - 0.15))
+      -- Cubed so most of the pane sits dark and the hot filaments stay narrow.
+      heat = heat * heat * heat
+
+      return color.hsl_to_rgb({ h = 6 + 52 * heat, s = 0.88 - 0.25 * heat, l = intensity * heat })
     end,
   }
 end
