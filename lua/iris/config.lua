@@ -15,6 +15,7 @@ local function build_defaults()
     quantize = 64,
     pause_on_focus_lost = true,
     unfocused_fps = nil,
+    chrome_groups = nil,
     bindings = {},
   }
 end

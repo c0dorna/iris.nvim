@@ -133,19 +133,104 @@ describe('iris.adapters.void', function()
     end
   end)
 
-  it('ignores a point-only layer, since the void has no text to colour', function()
+  -- Stars in empty space light individual cells. There is no text out there to
+  -- colour, so a point is rendered as a lit cell over the terminal background
+  -- rather than as a coloured glyph.
+  it('lights individual cells for a point layer', function()
     local target = target_of('void')
     adapters.get('void').realize(target, layer_of({ fx.galaxy({ density = 1 }) }, target))
-    assert.equals(0, #vim.api.nvim_buf_get_extmarks(0, adapters.get('void').namespace(), 0, -1, {}))
+    assert.is_true(#vim.api.nvim_buf_get_extmarks(0, adapters.get('void').namespace(), 0, -1, {}) > 0)
+  end)
+
+  -- The cells a sparse effect declines must stay genuinely empty, not be
+  -- filled with a background, or the void stops being transparent.
+  it('leaves unlit cells untouched for a sparse point layer', function()
+    local target = target_of('void')
+    local adapter = adapters.get('void')
+    adapter.realize(target, layer_of({ fx.galaxy({ density = 0.05 }) }, target))
+
+    local painted = 0
+    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, { details = true })) do
+      for _, chunk in ipairs(mark[4].virt_text or {}) do
+        painted = painted + #chunk[1]
+      end
+    end
+    assert.is_true(painted > 0)
+    assert.is_true(painted < target.viewport.width * target.viewport.height * 0.25)
   end)
 
   it('replaces marks on repaint and clears them on clear', function()
     local target = target_of('void')
     local adapter = adapters.get('void')
+    local function marks()
+      return #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {})
+    end
+
+    -- The same frame twice must be identical. A different frame may legitimately
+    -- need a different number of marks, since runs of one colour collapse into
+    -- one mark and the run layout moves with the wave. What must not happen is
+    -- marks accumulating, so the bound is checked rather than exact equality.
     adapter.realize(target, layer_of({ fx.oceanic() }, target, 0))
-    local first = #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {})
+    local first = marks()
+    adapter.realize(target, layer_of({ fx.oceanic() }, target, 0))
+    assert.equals(first, marks())
+
     adapter.realize(target, layer_of({ fx.oceanic() }, target, 500))
-    assert.equals(first, #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {}))
+    assert.is_true(marks() <= target.viewport.height * 4)
+
+    adapter.clear(target)
+    assert.equals(0, marks())
+  end)
+end)
+
+describe('iris.adapters.background', function()
+  before_each(function()
+    vim.cmd('only')
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'short', '', 'a bit longer line' })
+    state.bump_generation()
+  end)
+
+  after_each(function()
+    adapters.get('background').clear(target_of('background'))
+  end)
+
+  it('reports spatial capabilities', function()
+    assert.same({ recolor = false, spatial = true }, adapters.get('background').capabilities())
+  end)
+
+  -- cells colours only where characters are and void only where they are not.
+  -- A background is one surface, which is what this target exists to paint.
+  it('covers both the text and the space past it', function()
+    local target = target_of('background')
+    adapters.get('background').realize(target, layer_of({ fx.oceanic() }, target))
+
+    local marks = vim.api.nvim_buf_get_extmarks(0, adapters.get('background').namespace(), 0, -1, { details = true })
+    local over_text, past_text = 0, 0
+    for _, mark in ipairs(marks) do
+      if mark[4].virt_text ~= nil then
+        past_text = past_text + 1
+      elseif mark[4].hl_group ~= nil then
+        over_text = over_text + 1
+      end
+    end
+    assert.is_true(over_text > 0, 'should paint behind the text')
+    assert.is_true(past_text > 0, 'should paint past end of line')
+  end)
+
+  it('collapses runs rather than emitting one mark per column', function()
+    local target = target_of('background')
+    adapters.get('background').realize(target, layer_of({ fx.oceanic() }, target))
+    local marks = vim.api.nvim_buf_get_extmarks(0, adapters.get('background').namespace(), 0, -1, {})
+    assert.is_true(#marks < target.viewport.width)
+  end)
+
+  it('paints nothing for a recolor-only layer, and clears on clear', function()
+    local target = target_of('background')
+    local adapter = adapters.get('background')
+    adapter.realize(target, layer_of({ fx.brightness(0.5) }, target))
+    assert.equals(0, #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {}))
+
+    adapter.realize(target, layer_of({ fx.oceanic() }, target))
     adapter.clear(target)
     assert.equals(0, #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {}))
   end)

@@ -56,10 +56,11 @@ end
 ---Registered kinds, in a stable order so refresh visits adapters predictably.
 ---@return string[]
 function M.kinds()
-  return { 'window', 'cells', 'void', 'chrome', 'cursor' }
+  return { 'window', 'background', 'cells', 'void', 'chrome', 'cursor' }
 end
 
 M.register('window', require('iris.adapters.window'))
+M.register('background', require('iris.adapters.background'))
 M.register('cells', require('iris.adapters.cells'))
 M.register('void', require('iris.adapters.void'))
 M.register('chrome', require('iris.adapters.chrome'))

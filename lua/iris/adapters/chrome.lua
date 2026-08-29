@@ -56,7 +56,12 @@ end
 
 ---@param layer IrisLayer
 local function recolor(layer)
-  for _, name in ipairs(M.groups) do
+  -- The default list covers Neovim's own chrome. A statusline plugin paints
+  -- its own groups (vim-airline uses airline_a and friends), so the list is
+  -- configurable: without that, `chrome` looks like it does nothing at all to
+  -- anyone running one.
+  local groups = config.options.chrome_groups or M.groups
+  for _, name in ipairs(groups) do
     if original[name] == nil then
       original[name] = vim.api.nvim_get_hl(0, { name = name, link = false })
     end
