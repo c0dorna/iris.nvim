@@ -27,16 +27,13 @@ describe('iris.adapters.cells', function()
     adapters.get('cells').clear(target_of('cells'))
   end)
 
-  it('reports spatial capabilities', function()
-    assert.same({ recolor = false, spatial = true }, adapters.get('cells').capabilities())
-  end)
-
-  it('gates effect kinds on adapter capabilities', function()
-    assert.is_true(adapters.accepts('window', 'recolor'))
-    assert.is_false(adapters.accepts('window', 'field'))
-    assert.is_true(adapters.accepts('cells', 'field'))
-    assert.is_true(adapters.accepts('cells', 'point'))
-    assert.is_false(adapters.accepts('cells', 'recolor'))
+  it('takes every effect kind, since a target decides cells and not effects', function()
+    assert.same({ recolor = true, spatial = true }, adapters.get('cells').capabilities())
+    for _, kind in ipairs({ 'background', 'cells', 'void' }) do
+      for _, effect_kind in ipairs({ 'recolor', 'field', 'point' }) do
+        assert.is_true(adapters.accepts(kind, effect_kind), kind .. ' should accept ' .. effect_kind)
+      end
+    end
   end)
 
   it('places extmarks for a field effect where text exists', function()
@@ -62,8 +59,22 @@ describe('iris.adapters.cells', function()
     assert.is_true(groups <= 2 * require('iris.config').options.quantize)
   end)
 
-  it('paints nothing for a recolor-only layer', function()
+  -- A recolor effect consumes whatever is under the cell, so on a spatial
+  -- target it transforms the surface rather than being refused.
+  it('paints the recoloured surface for a recolor-only layer', function()
     local target = target_of('cells')
+    vim.api.nvim_set_hl(0, 'Normal', { fg = 0xffffff, bg = 0x203040 })
+    state.bump_generation()
+    adapters.get('cells').realize(target, layer_of({ fx.toward({ hue = 120, amount = 1 }) }, target))
+    assert.is_true(#vim.api.nvim_buf_get_extmarks(0, adapters.get('cells').namespace(), 0, -1, {}) > 0)
+  end)
+
+  -- Nothing under the cell means nothing to show. Painting the black that
+  -- stood in for the absent colour would invent a background.
+  it('leaves a transparent surface alone when the chain has nothing to say', function()
+    local target = target_of('cells')
+    vim.api.nvim_set_hl(0, 'Normal', { fg = 0xffffff })
+    state.bump_generation()
     adapters.get('cells').realize(target, layer_of({ fx.brightness(0.5) }, target))
     assert.equals(0, #vim.api.nvim_buf_get_extmarks(0, adapters.get('cells').namespace(), 0, -1, {}))
   end)
@@ -75,13 +86,24 @@ describe('iris.adapters.cells', function()
     assert.is_true(#marks < 40)
   end)
 
+  -- The same frame twice must come out identical. A different frame may need a
+  -- different number of marks, since a run of one colour collapses into one
+  -- mark and the run layout moves with the wave. What must not happen is marks
+  -- accumulating, so a bound is checked rather than exact equality.
   it('replaces marks on repaint instead of stacking them', function()
     local target = target_of('cells')
     local adapter = adapters.get('cells')
-    adapter.realize(target, layer_of({ fx.oceanic() }, target, 0))
-    local first = #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {})
-    adapter.realize(target, layer_of({ fx.oceanic() }, target, 500))
-    assert.equals(first, #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {}))
+    local function marks()
+      return #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {})
+    end
+
+    adapter.realize(target, layer_of({ fx.oceanic({ intensity = 1 }) }, target, 0))
+    local first = marks()
+    adapter.realize(target, layer_of({ fx.oceanic({ intensity = 1 }) }, target, 0))
+    assert.equals(first, marks())
+
+    adapter.realize(target, layer_of({ fx.oceanic({ intensity = 1 }) }, target, 500))
+    assert.is_true(marks() <= target.viewport.height * target.viewport.width)
   end)
 
   it('clear removes every mark', function()
@@ -104,8 +126,8 @@ describe('iris.adapters.void', function()
     adapters.get('void').clear(target_of('void'))
   end)
 
-  it('reports spatial capabilities', function()
-    assert.same({ recolor = false, spatial = true }, adapters.get('void').capabilities())
+  it('takes every effect kind', function()
+    assert.same({ recolor = true, spatial = true }, adapters.get('void').capabilities())
   end)
 
   it('paints past end of line, including on empty lines', function()
@@ -194,8 +216,8 @@ describe('iris.adapters.background', function()
     adapters.get('background').clear(target_of('background'))
   end)
 
-  it('reports spatial capabilities', function()
-    assert.same({ recolor = false, spatial = true }, adapters.get('background').capabilities())
+  it('takes every effect kind', function()
+    assert.same({ recolor = true, spatial = true }, adapters.get('background').capabilities())
   end)
 
   -- cells colours only where characters are and void only where they are not.
@@ -224,12 +246,18 @@ describe('iris.adapters.background', function()
     assert.is_true(#marks < target.viewport.width)
   end)
 
-  it('paints nothing for a recolor-only layer, and clears on clear', function()
+  -- Stars on the background are the same stars as anywhere else: the target
+  -- changes which cells they may land on, not whether they are allowed.
+  it('lights points as well as fields', function()
     local target = target_of('background')
     local adapter = adapters.get('background')
-    adapter.realize(target, layer_of({ fx.brightness(0.5) }, target))
-    assert.equals(0, #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {}))
+    adapter.realize(target, layer_of({ fx.galaxy({ density = 1, speed = 0 }) }, target))
+    assert.is_true(#vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {}) > 0)
+  end)
 
+  it('clears on clear', function()
+    local target = target_of('background')
+    local adapter = adapters.get('background')
     adapter.realize(target, layer_of({ fx.oceanic() }, target))
     adapter.clear(target)
     assert.equals(0, #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {}))

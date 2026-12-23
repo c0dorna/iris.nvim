@@ -89,10 +89,15 @@ function M.custom(spec)
   then
     error(error_module.new(const.code.INVALID_EFFECT, 'custom: spec needs kind (recolor|field|point), name, fn'))
   end
+  -- blend and alpha come through rather than being dropped: without them a
+  -- custom field or point effect could not say how it composites, which every
+  -- built-in one can.
   return {
     kind = spec.kind,
     name = spec.name,
     animated = spec.animated,
+    blend = spec.blend,
+    alpha = spec.alpha,
     params = spec.params or {},
     meta = spec.meta,
     fn = spec.fn,

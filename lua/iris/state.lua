@@ -60,18 +60,37 @@ local function viewport_of(win)
   end)
 end
 
+---Everything any window shows of a buffer, as one region. Extmarks belong to
+---the buffer rather than to a window, so a buffer open in two splits has one
+---painted region no matter how many panes there are. Taking the union means
+---every pane is fully covered, instead of one arbitrary pane deciding where
+---the effect stops and the others showing the seam.
+---@param a IrisViewport
+---@param b IrisViewport|nil
+---@return IrisViewport
+local function union(a, b)
+  if b == nil then
+    return a
+  end
+  local top, bot = math.min(a.topline, b.topline), math.max(a.botline, b.botline)
+  return { topline = top, botline = bot, width = math.max(a.width, b.width), height = bot - top + 1 }
+end
+
 ---Structured targets for every listed window. Never bare handles: cells and
----void key off buf and viewport, so the shape exists from day one.
+---void key off buf and viewport, so the shape exists from day one. Each target
+---also carries the union of every window showing its buffer, which is what the
+---spatial adapters paint.
 ---@return IrisTarget[]
 function M.window_targets()
-  local targets = {}
+  local targets, covered = {}, {}
   for _, win in ipairs(vim.api.nvim_list_wins()) do
-    targets[#targets + 1] = {
-      kind = 'window',
-      win = win,
-      buf = vim.api.nvim_win_get_buf(win),
-      viewport = viewport_of(win),
-    }
+    local buf = vim.api.nvim_win_get_buf(win)
+    local viewport = viewport_of(win)
+    covered[buf] = union(viewport, covered[buf])
+    targets[#targets + 1] = { kind = 'window', win = win, buf = buf, viewport = viewport }
+  end
+  for _, target in ipairs(targets) do
+    target.coverage = covered[target.buf]
   end
   return targets
 end
