@@ -5,6 +5,9 @@ if not ok then
   return vim.api.nvim_err_writeln(require('iris.const.error').import)
 end
 
+local color = require('iris.color')
+local config = require('iris.config')
+
 ---The group iris derives the cursor colour from. iris never writes this group,
 ---only reads it, which is what keeps `realize` idempotent: the source stays
 ---pristine no matter how many frames run.
@@ -17,6 +20,14 @@ local TARGET_GROUP = 'IrisCursor'
 ---a guess at the default.
 ---@type string|nil
 local original_guicursor = nil
+
+---The colour last published, so an unchanged frame writes nothing. Every write
+---to a group `guicursor` points at makes Neovim tell the terminal about it
+---again, and a terminal that blinks its cursor usually restarts the blink when
+---it hears. Writing on every frame of an animation is what made the cursor
+---flicker instead of pulse.
+---@type number|nil
+local published = nil
 
 ---@return { recolor: boolean, spatial: boolean }
 function M.capabilities()
@@ -79,7 +90,18 @@ function M.realize(target, layer)
     return
   end
 
-  vim.api.nvim_set_hl(0, TARGET_GROUP, resolved)
+  -- Quantized for the same reason every spatial target is: a cursor the eye
+  -- reads as one smooth sweep does not need every distinct colour on the way,
+  -- and each one it skips is one fewer message to the terminal.
+  if type(resolved.bg) == 'number' then
+    resolved = vim.tbl_extend('force', resolved, {
+      bg = color.rgb_to_num(color.quantize(color.num_to_rgb(resolved.bg), config.options.quantize or 64)),
+    })
+  end
+  if resolved.bg ~= published then
+    published = resolved.bg
+    vim.api.nvim_set_hl(0, TARGET_GROUP, resolved)
+  end
 
   if original_guicursor == nil then
     original_guicursor = vim.o.guicursor
@@ -106,6 +128,7 @@ function M.cleanup()
     vim.o.guicursor = original_guicursor
     original_guicursor = nil
   end
+  published = nil
   vim.api.nvim_set_hl(0, TARGET_GROUP, {})
 end
 
