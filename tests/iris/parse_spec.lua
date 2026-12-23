@@ -74,6 +74,25 @@ describe('iris.parse.command', function()
   end)
 end)
 
+describe('iris.parse booleans', function()
+  -- `transparent=false` is typed far more often than it is written in Lua, and
+  -- a bare word would be rejected by the constructor as a non-boolean.
+  it('reads true and false as booleans, not as words', function()
+    assert.same({ name = 'galaxy', named = { transparent = false } }, parse.call('galaxy(transparent=false)'))
+    assert.same({ name = 'galaxy', named = { transparent = true } }, parse.call('galaxy(transparent=true)'))
+  end)
+
+  it('builds an effect from a typed boolean', function()
+    local parsed, err = parse.command('void galaxy(density=0.2, transparent=false)')
+    assert.is_nil(err)
+    assert.equals(false, parsed.effects[1].params.transparent)
+  end)
+
+  it('keeps a quoted true as the word', function()
+    assert.same({ name = 'toward', named = { color = 'true' } }, parse.call("toward(color='true')"))
+  end)
+end)
+
 describe('iris.parse.complete', function()
   it('offers every target and subcommand first', function()
     local out = parse.complete('Iris ')

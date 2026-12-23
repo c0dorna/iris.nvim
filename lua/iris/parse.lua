@@ -5,14 +5,20 @@ if not ok then
   return vim.api.nvim_echo({ { require('iris.const.error').import, 'ErrorMsg' } }, true, {})
 end
 
----Reads a Lua-ish literal: a number, a quoted string, a bare `#rrggbb`, or a
----bare word. Command lines are not Lua, so this stays deliberately small.
+---Reads a Lua-ish literal: a number, `true` or `false`, a quoted string, a
+---bare `#rrggbb`, or a bare word. Command lines are not Lua, so this stays
+---deliberately small. The booleans are here because `transparent=false` is
+---typed far more often than it is written in Lua, and a bare word would be
+---rejected by the constructor as a non-boolean.
 ---@param text string
----@return number|string
+---@return number|string|boolean
 local function literal(text)
   local number = tonumber(text)
   if number ~= nil then
     return number
+  end
+  if text == 'true' or text == 'false' then
+    return text == 'true'
   end
   local quoted = text:match("^'(.*)'$") or text:match('^"(.*)"$')
   return quoted or text

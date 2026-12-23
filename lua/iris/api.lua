@@ -323,10 +323,29 @@ function M.apply(spec, effects)
     return nil
   end
 
+  -- Refused here rather than on the next frame. A binding that can never
+  -- paint would otherwise sit in the applied list reporting itself, and
+  -- `:Iris reset` would be the only way to be rid of it.
+  for _, effect in ipairs(spec.effects) do
+    local route_ok, route = pcall(adapters.route, spec.target, effect.kind)
+    if not route_ok or route == nil then
+      error_module.throw(
+        error_module.new(
+          const.code.INVALID_EFFECT,
+          ('apply: target `%s` cannot express a %s effect (`%s`)'):format(spec.target, effect.kind, effect.name)
+        )
+      )
+      return nil
+    end
+  end
+
   local binding = {
     when = spec.when == nil and 'always' or spec.when,
     target = spec.target,
     effects = spec.effects,
+    channels = spec.channels,
+    groups = spec.groups,
+    except = spec.except,
     priority = spec.priority,
   }
   M.transient[#M.transient + 1] = binding
