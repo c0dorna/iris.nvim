@@ -2,7 +2,23 @@ local M = {}
 
 local ok, _ = pcall(require, 'iris.error')
 if not ok then
-  return vim.api.nvim_err_writeln(require('iris.const.error').import)
+  return vim.api.nvim_echo({ { require('iris.const.error').import, 'ErrorMsg' } }, true, {})
+end
+
+---Named sets of highlight groups, addressable as `group:<key>`. A set is just
+---a list of group names, and an entry ending in `*` matches by prefix, so a
+---set keeps working when a plugin publishes groups iris has never heard of.
+---
+---These three ship because they are the ones nobody can look up: the editor's
+---own chrome, and whatever the two common statusline plugins paint. Any other
+---set is the user's to name.
+---@return table<string, string[]>
+local function build_groups()
+  return {
+    chrome = { 'StatusLine', 'StatusLineNC', 'TabLine', 'TabLineFill', 'TabLineSel', 'WinBar', 'WinBarNC' },
+    airline = { 'airline_*' },
+    lualine = { 'lualine_*' },
+  }
 end
 
 ---iris ships no bindings. Nothing is painted until the user asks for it, which
@@ -15,7 +31,7 @@ local function build_defaults()
     quantize = 64,
     pause_on_focus_lost = true,
     unfocused_fps = nil,
-    chrome_groups = nil,
+    groups = build_groups(),
     bindings = {},
   }
 end
@@ -53,6 +69,11 @@ local function merge(base, options)
   options = options or {}
   local merged = vim.tbl_deep_extend('force', vim.deepcopy(base), options)
   replace_lists(merged, base, options)
+  -- `chrome_groups` named the one set that existed before sets were named.
+  if options.chrome_groups ~= nil then
+    merged.groups = merged.groups or {}
+    merged.groups.chrome = vim.deepcopy(options.chrome_groups)
+  end
   return merged
 end
 

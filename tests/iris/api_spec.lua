@@ -171,9 +171,21 @@ describe('iris.api', function()
     assert.equals(0, #vim.api.nvim_buf_get_extmarks(0, cells_ns, 0, -1, {}))
   end)
 
-  it('disables a binding whose effects the target cannot express', function()
+  -- A target names where to paint, not which effects are welcome. A field
+  -- bound to `window` paints the pane that window shows rather than being
+  -- turned away, and only a target with nowhere at all to send an effect
+  -- disables the binding.
+  it('realizes an effect its target cannot express itself, where it can be sent', function()
     local fx = require('iris.fx')
     iris.setup({ bindings = { { when = 'always', target = 'window', effects = { fx.oceanic() } } } })
+    iris.refresh()
+    assert.is_nil(require('iris.config').options.bindings[1].disabled)
+    assert.equals('background', require('iris.adapters').route('window', 'field'))
+  end)
+
+  it('disables a binding whose effects have nowhere at all to go', function()
+    local fx = require('iris.fx')
+    iris.setup({ bindings = { { when = 'always', target = 'cursor', effects = { fx.oceanic() } } } })
     iris.refresh()
     assert.is_true(require('iris.config').options.bindings[1].disabled)
   end)
@@ -186,6 +198,10 @@ describe('iris.api', function()
 
     local spatial = events.for_bindings({ { when = 'always', target = 'cells', effects = { fx.oceanic() } } })
     assert.is_true(vim.tbl_contains(spatial, 'WinScrolled'))
+
+    -- A field bound to `window` paints by position too, wherever it is sent.
+    local routed = events.for_bindings({ { when = 'always', target = 'window', effects = { fx.oceanic() } } })
+    assert.is_true(vim.tbl_contains(routed, 'WinScrolled'))
     assert.is_true(vim.tbl_contains(spatial, 'TextChanged'))
   end)
 

@@ -129,3 +129,28 @@ describe('iris.apply', function()
     assert.equals(5, const.code.INVALID_TARGET)
   end)
 end)
+
+describe('iris.apply refusal', function()
+  local iris = require('iris')
+
+  after_each(function()
+    iris.reset()
+  end)
+
+  -- Refused on the way in rather than on the next frame. A binding that can
+  -- never paint would otherwise sit in the applied list reporting itself.
+  it('refuses an effect the target has nowhere to send, adding nothing', function()
+    assert.is_nil(iris.apply('cursor', { fx.galaxy() }))
+    assert.equals(0, #iris.applied())
+  end)
+
+  it('accepts one the target can send somewhere else', function()
+    assert.is_table(iris.apply('window', { fx.galaxy({ density = 0.1 }) }))
+    assert.equals(1, #iris.applied())
+  end)
+
+  it('carries a scope through to the binding', function()
+    local binding = iris.apply({ target = 'window', channels = { 'fg' }, effects = { fx.brightness(0.5) } })
+    assert.same({ 'fg' }, binding.channels)
+  end)
+end)

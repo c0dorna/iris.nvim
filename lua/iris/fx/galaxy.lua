@@ -1,14 +1,12 @@
 local M = {}
 
-local ok, error_module = pcall(require, 'iris.error')
+local ok, _ = pcall(require, 'iris.error')
 if not ok then
-  return vim.api.nvim_err_writeln(require('iris.const.error').import)
+  return vim.api.nvim_echo({ { require('iris.const.error').import, 'ErrorMsg' } }, true, {})
 end
 
 local color = require('iris.color')
-local const = require('iris.const.error')
-
-local VALID_BLEND = { over = true, multiply = true, screen = true, add = true }
+local spatial = require('iris.fx.spatial')
 
 ---Deterministic 0..1 hash of a cell. Sine-based rather than integer-mixed:
 ---Lua numbers are doubles, and the usual big-prime integer mixes overflow 2^53
@@ -22,49 +20,58 @@ local function hash01(row, col, salt)
   return s - math.floor(s)
 end
 
----A sparse starfield. Placement is a pure hash of the cell, so stars hold
----still and only their brightness breathes; a starfield that re-rolls every
----frame reads as noise. Returns nil almost everywhere, which the adapter must
----honour by leaving those cells untouched.
----@param opts? { speed?: number, density?: number, hue?: number, blend?: string, alpha?: number }
+---A starfield that lives and dies. A cell is drawn, fades up to its own
+---colour, fades back down, and goes out; some other cell is drawn next. Every
+---cell is a candidate every cycle, so nothing is permanently a star and
+---nothing is permanently empty, and `density` says how many burn at once.
+---
+---Each cell keeps its own offset into the cycle, so births are spread through
+---time instead of the whole field pulsing together.
+---
+---Returns nil almost everywhere, which an adapter honours by leaving those
+---cells untouched. At the ends of a life the star is indistinguishable from
+---what was under it, so it returns nil there too rather than painting the
+---surface back over a glyph.
+---`transparent = false` keeps stars off cells the terminal shows through.
+---@param opts? { speed?: number, density?: number, hue?: number, blend?: string,
+---alpha?: number, transparent?: boolean }
 ---@return IrisEffect
 function M.new(opts)
   opts = opts or {}
-  local speed, density = opts.speed or 0.25, opts.density or 0.04
-  local hue, blend, alpha = opts.hue or 210, opts.blend or 'over', opts.alpha == nil and 1 or opts.alpha
-
-  if type(speed) ~= 'number' or speed < 0 then
-    error(error_module.new(const.code.INVALID_EFFECT, 'galaxy: speed must be a number >= 0 (cycles per second)'))
-  end
-  if type(density) ~= 'number' or density < 0 or density > 1 then
-    error(error_module.new(const.code.INVALID_EFFECT, 'galaxy: density must be a number in 0..1'))
-  end
-  if not VALID_BLEND[blend] then
-    error(error_module.new(const.code.INVALID_EFFECT, 'galaxy: blend must be over, multiply, screen or add'))
-  end
+  local common = spatial.common('galaxy', vim.tbl_extend('keep', opts, { speed = 0.25 }))
+  local density, hue = opts.density or 0.04, opts.hue or 210
+  spatial.range('galaxy', 'density', density, 0, 1)
+  spatial.range('galaxy', 'hue', hue, -360, 720)
 
   return {
     kind = 'point',
     name = 'galaxy',
-    animated = speed > 0,
-    blend = blend,
-    alpha = alpha,
-    params = { speed = speed, density = density, hue = hue },
+    animated = common.speed > 0,
+    blend = common.blend,
+    alpha = common.alpha,
+    params = { speed = common.speed, density = density, hue = hue, transparent = common.transparent },
     meta = {
       speed = { min = 0, max = 4, step = 0.05 },
       density = { min = 0, max = 1, step = 0.01 },
       hue = { min = 0, max = 360, step = 5 },
     },
     fn = function(sample, ctx)
-      local seed = hash01(sample.row, sample.col, 1)
-      if seed > density then
+      if spatial.skip(sample, common.transparent) then
         return nil
       end
-      -- Each star gets its own phase offset, so the field shimmers instead of
-      -- pulsing in unison.
-      local offset = hash01(sample.row, sample.col, 2)
-      local twinkle = 0.5 + 0.5 * math.sin(2 * math.pi * (ctx.time / 1000 * speed + offset))
-      return color.hsl_to_rgb({ h = hue + 40 * offset, s = 0.25, l = 0.55 + 0.4 * twinkle })
+
+      local offset = hash01(sample.row, sample.col, 3)
+      local phase = ctx.time / 1000 * common.speed + offset
+      local cycle = math.floor(phase)
+      -- The draw is made again every cycle, so a cell that held a star gives
+      -- it up and another takes its place.
+      if hash01(sample.row, sample.col, cycle * 2 + 7) > density then
+        return nil
+      end
+
+      local life = math.sin(math.pi * (phase - cycle))
+      local star = color.hsl_to_rgb({ h = hue + 40 * offset, s = 0.25, l = 0.88 })
+      return spatial.lay(sample, star, life)
     end,
   }
 end

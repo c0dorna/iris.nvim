@@ -2,38 +2,19 @@ local M = {}
 
 local ok, _ = pcall(require, 'iris.error')
 if not ok then
-  return vim.api.nvim_err_writeln(require('iris.const.error').import)
+  return vim.api.nvim_echo({ { require('iris.const.error').import, 'ErrorMsg' } }, true, {})
 end
 
 local color = require('iris.color')
 local config = require('iris.config')
+local groups = require('iris.adapters.groups')
 local quantize = require('iris.engine.quantize')
 
----Channels transformed on a chrome group, when the group carries them.
-local CHANNELS = { 'fg', 'bg', 'sp' }
-
----Groups iris recolours for the recolor path. Only chrome, never buffer text:
----the `window` adapter owns that.
----@type string[]
-M.groups = {
-  'StatusLine',
-  'StatusLineNC',
-  'TabLine',
-  'TabLineFill',
-  'TabLineSel',
-  'WinBar',
-  'WinBarNC',
-}
-
----Pristine definitions, captured the first time iris touches a group. Chrome
----writes into the global namespace, so it transforms from here every frame
----rather than from whatever is currently set, which would compound each frame
----and fade the statusline to black. Reading the shared highlight snapshot
----instead would only appear to work: the snapshot is memoized per colorscheme
----generation, so it would start returning already-transformed values the
----moment a ColorScheme bumped it.
----@type table<string, table>
-local original = {}
+---The named set `chrome` recolours. Configurable as `groups.chrome`, because a
+---statusline plugin paints its own groups: vim-airline uses `airline_a` and
+---friends, so without that `chrome` looks like it does nothing at all to
+---anyone running one.
+local SET = 'chrome'
 
 ---Rendered segment strings, keyed by window.
 ---@type table<number, string>
@@ -52,29 +33,6 @@ end
 ---@return string|nil
 function M.segments(win)
   return rendered[win]
-end
-
----@param layer IrisLayer
-local function recolor(layer)
-  -- The default list covers Neovim's own chrome. A statusline plugin paints
-  -- its own groups (vim-airline uses airline_a and friends), so the list is
-  -- configurable: without that, `chrome` looks like it does nothing at all to
-  -- anyone running one.
-  local groups = config.options.chrome_groups or M.groups
-  for _, name in ipairs(groups) do
-    if original[name] == nil then
-      original[name] = vim.api.nvim_get_hl(0, { name = name, link = false })
-    end
-    local def = vim.deepcopy(original[name])
-    if def.link == nil then
-      for _, channel in ipairs(CHANNELS) do
-        if type(def[channel]) == 'number' then
-          def[channel] = color.rgb_to_num(layer:transform_color(color.num_to_rgb(def[channel]), name, channel))
-        end
-      end
-      vim.api.nvim_set_hl(0, name, def)
-    end
-  end
 end
 
 ---Builds the `%#IrisChromeN#` run for one row of chrome, collapsing contiguous
@@ -122,7 +80,7 @@ function M.realize(target, layer)
   if target.win ~= vim.api.nvim_get_current_win() then
     return
   end
-  recolor(layer)
+  groups.recolor(SET, layer)
   if layer.spatial then
     render_segments(target, layer)
   else
@@ -135,10 +93,7 @@ function M.clear(target)
   if target.win ~= vim.api.nvim_get_current_win() then
     return
   end
-  for name, def in pairs(original) do
-    vim.api.nvim_set_hl(0, name, def)
-  end
-  original = {}
+  groups.restore(SET)
   rendered[target.win] = nil
 end
 
@@ -146,10 +101,7 @@ end
 ---`clear` this ignores which window is current, because a reset has to land
 ---even if focus moved since the paint.
 function M.cleanup()
-  for name, def in pairs(original) do
-    vim.api.nvim_set_hl(0, name, def)
-  end
-  original = {}
+  groups.restore(SET)
   for name in pairs(generated) do
     vim.api.nvim_set_hl(0, name, {})
   end

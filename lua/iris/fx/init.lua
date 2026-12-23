@@ -2,7 +2,7 @@ local M = {}
 
 local ok, error_module = pcall(require, 'iris.error')
 if not ok then
-  return vim.api.nvim_err_writeln(require('iris.const.error').import)
+  return vim.api.nvim_echo({ { require('iris.const.error').import, 'ErrorMsg' } }, true, {})
 end
 
 local const = require('iris.const.error')
@@ -89,10 +89,19 @@ function M.custom(spec)
   then
     error(error_module.new(const.code.INVALID_EFFECT, 'custom: spec needs kind (recolor|field|point), name, fn'))
   end
+  -- blend and alpha come through rather than being dropped: without them a
+  -- custom field or point effect could not say how it composites, which every
+  -- built-in one can.
   return {
     kind = spec.kind,
     name = spec.name,
     animated = spec.animated,
+    -- A recolor effect that reads row or col has to say so: without it the
+    -- engine runs the chain once for a whole pane, which is right for every
+    -- position-blind one and wrong for this.
+    positional = spec.positional,
+    blend = spec.blend,
+    alpha = spec.alpha,
     params = spec.params or {},
     meta = spec.meta,
     fn = spec.fn,

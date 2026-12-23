@@ -2,7 +2,7 @@ local M = {}
 
 local types_ok, _ = pcall(require, 'iris.types.error')
 if not types_ok then
-  return vim.api.nvim_err_writeln(require('iris.const.error').err_types)
+  return vim.api.nvim_echo({ { require('iris.const.error').err_types, 'ErrorMsg' } }, true, {})
 end
 
 local const = require('iris.const.error')
@@ -64,9 +64,9 @@ end
 function M.throw(err)
   local lines = M.format(err)
 
-  vim.api.nvim_err_writeln(HEADER)
+  vim.api.nvim_echo({ { HEADER, 'ErrorMsg' } }, true, {})
   for _, line in ipairs(lines) do
-    vim.api.nvim_err_writeln(line)
+    vim.api.nvim_echo({ { line, 'ErrorMsg' } }, true, {})
   end
 
   return lines

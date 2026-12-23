@@ -92,3 +92,23 @@ describe('iris.fx.rainbow', function()
     }).animated)
   end)
 end)
+
+-- A partial strength used to sweep part of the wheel and start over, which
+-- snapped the hue back by that fraction once every cycle.
+describe('iris.fx.rainbow continuity', function()
+  for _, strength in ipairs({ 0.25, 0.5, 0.75, 1 }) do
+    it(('rotates without a jump at strength %g'):format(strength), function()
+      local spec = fx.rainbow({ speed = 1, strength = strength })
+      local base = color.hex_to_rgb('#c0a070')
+      local previous, worst = nil, 0
+      for time = 0, 8000, 20 do
+        local hue = color.rgb_to_hsl(spec.fn({ color = base }, { time = time, phase = 0 })).h
+        if previous ~= nil then
+          worst = math.max(worst, math.abs((hue - previous + 540) % 360 - 180))
+        end
+        previous = hue
+      end
+      assert.is_true(worst < 20, 'worst step was ' .. worst .. ' degrees')
+    end)
+  end
+end)

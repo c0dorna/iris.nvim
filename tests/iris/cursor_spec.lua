@@ -42,7 +42,37 @@ describe('iris.adapters.cursor', function()
     adapters.get('cursor').realize(target, layer_of({ fx.brightness(0.5) }, target))
 
     local hl = vim.api.nvim_get_hl(0, { name = 'IrisCursor', link = false })
-    assert.equals(0x7f7f7f, hl.bg)
+    local color = require('iris.color')
+    assert.equals(
+      color.rgb_to_num(color.quantize({ r = 0x7f, g = 0x7f, b = 0x7f }, require('iris.config').options.quantize)),
+      hl.bg
+    )
+  end)
+
+  -- Every write to a group `guicursor` points at makes Neovim tell the
+  -- terminal about it again, and a terminal that blinks usually restarts the
+  -- blink when it hears. An animated cursor wrote on every frame, which read
+  -- as frantic flicker rather than as a pulse.
+  it('writes the cursor group only when its colour actually changes', function()
+    local target = cursor_target()
+    local adapter = adapters.get('cursor')
+    local writes = 0
+    local real = vim.api.nvim_set_hl
+    vim.api.nvim_set_hl = function(ns, name, def)
+      if name == 'IrisCursor' then
+        writes = writes + 1
+      end
+      return real(ns, name, def)
+    end
+
+    local effects = { fx.rainbow({ speed = 0.05, min_saturation = 0.9 }) }
+    for frame = 0, 20 do
+      adapter.realize(target, layer_of(effects, target, frame * 16))
+    end
+    vim.api.nvim_set_hl = real
+
+    assert.is_true(writes > 0, 'the cursor should be published at least once')
+    assert.is_true(writes < 21, 'a frame that changes nothing should write nothing: ' .. writes)
   end)
 
   it('points guicursor at IrisCursor', function()

@@ -1,15 +1,21 @@
----@class IrisViewport
----@field topline number First visible buffer line, from `line('w0')`
----@field botline number Last visible buffer line, from `line('w$')`
----@field width number Window width in cells
----@field height number Window height in cells
+---@class IrisViewport A region to paint. A region built from real windows
+---carries `lines`, the buffer lines actually on screen, which is not the range
+---between the first and the last of them: a closed fold can hide any number of
+---lines inside that range. A synthetic region, such as the single row a
+---statusline is, carries only `width` and `height`.
+---@field topline? number First visible buffer line, from `line('w0')`
+---@field botline? number Last visible buffer line, from `line('w$')`
+---@field width number Width in cells
+---@field height number Height in cells
+---@field lines? number[] The buffer lines on screen, at most `height` of them
 
----@class IrisTarget Structured target, never a bare window handle. `cells` and
----`void` key off `buf` and `viewport`.
----@field kind 'window'|'cells'|'void'|'chrome'|'cursor'
+---@class IrisTarget Structured target, never a bare window handle. The spatial
+---kinds key off `buf` and the region they paint.
+---@field kind 'window'|'background'|'cells'|'void'|'chrome'|'cursor'
 ---@field win number Window handle
 ---@field buf number Buffer handle
----@field viewport IrisViewport
+---@field viewport IrisViewport What this window shows, and the region a spatial target paints
+---@field coverage? IrisViewport What every window showing this buffer shows, together
 
 ---@class IrisTargetState Snapshot the resolver evaluates predicates against.
 ---Built by impure probes, consumed by the pure resolver.

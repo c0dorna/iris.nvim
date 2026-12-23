@@ -110,20 +110,110 @@ describe('iris.engine.compose', function()
     assert.is_nil(layer:point_at(1, 1))
   end)
 
+  ---Where a field has enough to say that it paints at all. The quiet parts
+  ---come back nil now, which is what keeps them transparent.
+  ---@param layer IrisLayer
+  ---@return number row
+  ---@return number col
+  local function painted_cell(layer)
+    for row = 1, 24 do
+      for col = 1, 80 do
+        if layer:at(row, col) ~= nil then
+          return row, col
+        end
+      end
+    end
+    error('the field painted nothing anywhere')
+  end
+
   it('answers at() from field effects and varies by position', function()
-    local layer = compose.layer({ binding({ fx.oceanic() }) }, base, spatial_ctx())
+    local layer = compose.layer({ binding({ fx.oceanic({ intensity = 1 }) }) }, base, spatial_ctx())
     assert.is_true(layer.spatial)
-    local a, b = layer:at(1, 1), layer:at(20, 60)
-    assert.is_table(a)
-    assert.is_true(a.r ~= b.r or a.g ~= b.g or a.b ~= b.b)
+
+    local seen = {}
+    for row = 1, 24 do
+      for col = 1, 80 do
+        local rgb = layer:at(row, col)
+        if rgb ~= nil then
+          seen[rgb.r .. ',' .. rgb.g .. ',' .. rgb.b] = true
+        end
+      end
+    end
+    assert.is_true(vim.tbl_count(seen) > 1)
     assert.is_nil(layer:point_at(1, 1))
   end)
 
   it('blends two field effects rather than chaining them', function()
-    local solo = compose.layer({ binding({ fx.oceanic() }) }, base, spatial_ctx()):at(10, 10)
-    local blended =
-      compose.layer({ binding({ fx.oceanic(), fx.solar({ blend = 'screen' }) }) }, base, spatial_ctx()):at(10, 10)
+    local one = compose.layer({ binding({ fx.oceanic({ intensity = 1 }) }) }, base, spatial_ctx())
+    local row, col = painted_cell(one)
+    local solo = one:at(row, col)
+    local blended = compose
+      .layer({ binding({ fx.oceanic({ intensity = 1 }), fx.solar({ blend = 'screen' }) }) }, base, spatial_ctx())
+      :at(row, col)
     assert.is_true(blended.r >= solo.r and blended.g >= solo.g)
+  end)
+
+  -- A recolor effect consumes whatever is already there, so on a spatial
+  -- target it transforms the surface instead of being turned away.
+  it('answers recolor_at from recolor effects, from what is under the cell', function()
+    local layer = compose.layer({ binding({ fx.toward({ lightness = 0.6, amount = 1 }) }) }, base, spatial_ctx())
+    assert.is_true(layer.recolor)
+    local rgb = layer:recolor_at(3, 7)
+    assert.is_table(rgb)
+    assert.is_true(require('iris.color').luma(rgb) > 100)
+  end)
+
+  -- A recolor effect is position-blind by contract, so running the chain once
+  -- for a whole pane rather than once per cell is both correct and the
+  -- difference between a comfortable frame and a tight one.
+  it('runs a position-blind recolor chain once for a whole spatial target', function()
+    local calls = 0
+    local counted = fx.custom({
+      kind = 'recolor',
+      name = 'counted',
+      fn = function(sample)
+        calls = calls + 1
+        return { r = sample.color.r, g = sample.color.g, b = 200 }
+      end,
+    })
+    local layer = compose.layer({ binding({ counted }) }, base, spatial_ctx())
+    for row = 1, 6 do
+      for col = 1, 6 do
+        layer:recolor_at(row, col)
+      end
+    end
+    assert.equals(1, calls)
+  end)
+
+  -- One that does read position says so, and then it is asked about each cell.
+  it('runs a positional recolor chain per cell when it says it reads position', function()
+    local seen = {}
+    local positional = fx.custom({
+      kind = 'recolor',
+      name = 'positional',
+      positional = true,
+      fn = function(sample)
+        seen[sample.row .. ',' .. sample.col] = true
+        return { r = sample.col, g = sample.row, b = 200 }
+      end,
+    })
+    local layer = compose.layer({ binding({ positional }) }, base, spatial_ctx())
+    for row = 1, 4 do
+      for col = 1, 4 do
+        layer:recolor_at(row, col)
+      end
+    end
+    assert.equals(16, vim.tbl_count(seen))
+    assert.is_not.same(layer:recolor_at(1, 1), layer:recolor_at(4, 4))
+  end)
+
+  -- Transparency stands in as black so an effect has something to work with.
+  -- A chain that gives the black back unchanged has said nothing, and filling
+  -- the cell with it would invent a background.
+  it('declines a cell with nothing under it when the chain changes nothing', function()
+    local layer = compose.layer({ binding({ fx.brightness(0.5) }) }, base, spatial_ctx())
+    assert.is_true(layer:transparent_surface('bg'))
+    assert.is_nil(layer:recolor_at(3, 7))
   end)
 
   it('answers point_at sparsely, leaving most cells nil', function()

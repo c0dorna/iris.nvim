@@ -3,13 +3,21 @@
 ---@field g number Green channel, 0..255
 ---@field b number Blue channel, 0..255
 
----@class IrisSample What an effect gets to look at. Recolor effects consume
----`color`; field and point effects consume `row`/`col`.
----@field color? IrisRgb Present for recolor effects
+---@class IrisSample What an effect gets to look at.
+---
+---`color` is always what is already there: the group's colour for a recolor
+---effect on a highlight group, and whatever is under the cell for anything on
+---a spatial target. `transparent` says that nothing is there at all, in which
+---case `color` is black, because an effect needs something to work with. An
+---effect may fade from it, or decline the cell by returning nil.
+---@field color? IrisRgb What is already there
+---@field transparent? boolean There is no colour of its own under this cell
 ---@field group? string Highlight group the colour came from
----@field channel? 'fg'|'bg'|'sp' Which channel is being transformed
----@field row? number Spatial effects only
----@field col? number Spatial effects only
+---@field channel? 'fg'|'bg'|'sp' Which channel is being written
+---@field row? number Spatial queries only; a buffer line, not a screen row
+---@field col? number Spatial queries only; a screen column, 1-based
+---@field width? number Spatial queries only; width of the painted region
+---@field height? number Spatial queries only; height of the painted region
 
 ---@class IrisCtx Per-frame context. `time` is always injected by the caller,
 ---never read from a clock inside an effect.
@@ -28,6 +36,10 @@
 ---@field kind 'recolor'|'field'|'point'
 ---@field name string
 ---@field animated? boolean Whether output varies with `ctx.time`; drives the scheduler
+---A `recolor` effect that reads `row` or `col` must set `positional`. Without
+---it the chain is run once for a whole spatial target rather than once per
+---cell, which is right for every position-blind one and wrong for this.
+---@field positional? boolean
 ---@field blend? 'over'|'multiply'|'screen'|'add' How a field or point effect composites; default `over`
 ---@field alpha? number Blend strength 0..1 for a field or point effect; default 1
 ---@field params table<string, number>
