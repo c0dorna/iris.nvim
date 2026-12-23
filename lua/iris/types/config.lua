@@ -18,4 +18,8 @@
 ---@field enabled? boolean Master switch, default true
 ---@field fps? number 0 disables animation; static effects still apply. Default 30
 ---@field quantize? number Colour levels per effect, default 64
+---@field pause_on_focus_lost? boolean Stop animating once Neovim is in the background, default true
+---@field unfocused_fps? number A cheaper frame rate while unfocused, instead of stopping
+---@field groups? table<string, string[]> Named sets of highlight groups, addressed as `group:<key>`
+---@field chrome_groups? string[] What `groups.chrome` was called before sets were named
 ---@field bindings? IrisBinding[] The entire configuration surface

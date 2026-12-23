@@ -3,8 +3,6 @@ if vim.g.loaded_iris then
 end
 vim.g.loaded_iris = true
 
-local subcommands = { 'enable', 'disable', 'toggle', 'refresh', 'inspect', 'tune', 'apply', 'reset' }
-
 ---Applies a parsed command tail, reporting any parse error as one clear line.
 ---@param tail string
 local function apply(tail)
@@ -45,22 +43,6 @@ end, {
   nargs = '+',
   desc = 'iris: :Iris <target> <effect>(args), ... or a subcommand',
   complete = function(_, line)
-    local args = vim.split(vim.trim(line), '%s+')
-    local function starting_with(candidates)
-      return vim.tbl_filter(function(c)
-        return vim.startswith(c, args[#args] or '')
-      end, candidates)
-    end
-
-    if #args == 2 then
-      return starting_with(vim.list_extend(vim.list_slice(require('iris.adapters').kinds(), 1), subcommands))
-    end
-    if args[2] == 'tune' and #args == 3 then
-      return starting_with(require('iris.fx').names())
-    end
-    if args[2] == 'apply' and #args == 3 then
-      return starting_with(require('iris.adapters').kinds())
-    end
-    return starting_with(require('iris.fx').names())
+    return require('iris.parse').complete(line)
   end,
 })

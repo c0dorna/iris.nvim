@@ -99,12 +99,13 @@ end
 ---    window brightness(0.3), saturation(0.4)
 ---    cursor rainbow(speed=2, min_saturation=0.8)
 ---    background oceanic
+---    group:airline toward(hue=200)
 ---
 ---@param text string
 ---@return { target: string, effects: IrisEffect[] }|nil parsed
 ---@return string|nil err
 function M.command(text)
-  local target, rest = vim.trim(text):match('^([%a_][%w_]*)%s+(.+)$')
+  local target, rest = vim.trim(text):match('^([%a_][%w_:%-]*)%s+(.+)$')
   if target == nil then
     return nil, 'usage: :Iris <target> <effect>[(args)], <effect>[(args)]'
   end
@@ -145,6 +146,121 @@ function M.command(text)
     return nil, 'no effects given'
   end
   return { target = target, effects = effects }
+end
+
+---Subcommands the command takes beside a target.
+---@type string[]
+M.SUBCOMMANDS = { 'enable', 'disable', 'toggle', 'refresh', 'inspect', 'tune', 'apply', 'reset' }
+
+---Values a parameter accepts, where it is not a number.
+local ENUMS = {
+  blend = { 'over', 'multiply', 'screen', 'add' },
+  transparent = { 'true', 'false' },
+}
+
+---Every parameter an effect takes, including the ones every position-driven
+---effect shares. Built from the spec the constructor returns, so a new effect
+---completes without anything being listed twice.
+---@param name string
+---@return string[]
+function M.parameters(name)
+  local fx = require('iris.fx')
+  local built_ok, built = pcall(fx.build, name)
+  if not built_ok or built == nil then
+    return {}
+  end
+
+  local out = vim.tbl_keys(built.params or {})
+  if built.kind ~= 'recolor' then
+    for _, shared in ipairs({ 'blend', 'alpha' }) do
+      if not vim.tbl_contains(out, shared) then
+        out[#out + 1] = shared
+      end
+    end
+  end
+  table.sort(out)
+  return out
+end
+
+---@param candidates string[]
+---@param prefix string
+---@param head? string Put back in front of each candidate, for completion mid-token
+---@return string[]
+local function starting_with(candidates, prefix, head)
+  local out = {}
+  for _, candidate in ipairs(candidates) do
+    if vim.startswith(candidate, prefix) then
+      out[#out + 1] = (head or '') .. candidate
+    end
+  end
+  return out
+end
+
+---Which effect has a bracket open, looking at the whole line rather than at
+---the word being typed. A parameter half-written after a comma and a space
+---arrives as its own word, with the bracket two words back.
+---@param line string
+---@return string|nil
+local function open_call(line)
+  local open, depth = nil, 0
+  for i = 1, #line do
+    local c = line:sub(i, i)
+    if c == '(' then
+      depth = depth + 1
+      if depth == 1 then
+        open = line:sub(1, i - 1):match('([%a_][%w_]*)%s*$')
+      end
+    elseif c == ')' then
+      depth = math.max(0, depth - 1)
+      if depth == 0 then
+        open = nil
+      end
+    end
+  end
+  return open
+end
+
+---Completions for a command line, so every target, effect and parameter is a
+---`<Tab>` away at any point rather than something to be looked up.
+---
+---Neovim replaces whole whitespace-delimited words, so the part of the current
+---word before the parameter being typed is handed back in front of each
+---candidate. Without that, completing inside brackets would swallow the
+---effect name.
+---@param line string The whole command line, `:Iris` included
+---@return string[]
+function M.complete(line)
+  local args = vim.split(line, '%s+')
+  local current = args[#args] or ''
+
+  local effect = open_call(line)
+  if effect ~= nil then
+    local key, typed = current:match('([%a_][%w_]*)%s*=%s*([%w_]*)$')
+    if key ~= nil and ENUMS[key] ~= nil then
+      return starting_with(ENUMS[key], typed, current:sub(1, #current - #typed))
+    end
+
+    local head, partial = current:match('^(.*[(,]%s*)([%w_]*)$')
+    if head == nil then
+      head, partial = '', current
+    end
+    return starting_with(
+      vim.tbl_map(function(param)
+        return param .. '='
+      end, M.parameters(effect)),
+      partial,
+      head
+    )
+  end
+
+  if #args <= 2 then
+    local targets = require('iris.adapters').kinds()
+    return starting_with(vim.list_extend(vim.list_extend({}, targets), M.SUBCOMMANDS), current)
+  end
+  if args[2] == 'apply' and #args == 3 then
+    return starting_with(require('iris.adapters').kinds(), current)
+  end
+  return starting_with(require('iris.fx').names(), current)
 end
 
 return M

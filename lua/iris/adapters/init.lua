@@ -21,6 +21,11 @@ end
 ---@return table adapter
 function M.get(kind)
   local adapter = registry[kind]
+  -- A named set is one adapter serving every key, so `group:airline` resolves
+  -- without anything having to be registered per set.
+  if adapter == nil and require('iris.adapters.groups').key_of(kind) ~= nil then
+    adapter = registry.groups
+  end
   if adapter == nil then
     error(error_module.new(const.code.INVALID_TARGET, 'no adapter for target kind: ' .. vim.inspect(kind)))
   end
@@ -75,9 +80,17 @@ function M.cleanup_all()
 end
 
 ---Registered kinds, in a stable order so refresh visits adapters predictably.
+---Every configured group set is a kind of its own, so a set that stops
+---matching is restored rather than left transformed.
 ---@return string[]
 function M.kinds()
-  return { 'window', 'background', 'cells', 'void', 'chrome', 'cursor' }
+  local kinds = { 'window', 'background', 'cells', 'void', 'chrome', 'cursor' }
+  local keys = vim.tbl_keys((require('iris.config').options or {}).groups or {})
+  table.sort(keys)
+  for _, key in ipairs(keys) do
+    kinds[#kinds + 1] = 'group:' .. key
+  end
+  return kinds
 end
 
 M.register('window', require('iris.adapters.window'))
@@ -85,6 +98,7 @@ M.register('background', require('iris.adapters.background'))
 M.register('cells', require('iris.adapters.cells'))
 M.register('void', require('iris.adapters.void'))
 M.register('chrome', require('iris.adapters.chrome'))
+M.register('groups', require('iris.adapters.groups'))
 M.register('cursor', require('iris.adapters.cursor'))
 
 return M
