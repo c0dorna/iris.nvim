@@ -75,10 +75,20 @@ unfocused_fps  (number, default nil) A separate frame rate while unfocused, for
             keeping animation running in the background more cheaply. Ignored
             when `pause_on_focus_lost` is true.
 
-chrome_groups  (list, default nil) Overrides which highlight groups the
-            `chrome` target recolours. The default covers Neovim's own chrome;
-            a statusline plugin paints its own groups, so point this at those
-            if `chrome` appears to do nothing.
+groups      (table) Named sets of highlight groups, each addressable as a
+            target called `group:{key}`. An entry ending in `*` matches by
+            prefix, so a set keeps working when a plugin publishes groups iris
+            has never heard of. Three ship, being the ones nobody can look up: >lua
+                groups = {
+                  chrome  = { 'StatusLine', 'StatusLineNC', 'TabLine', ... },
+                  airline = { 'airline_*' },
+                  lualine = { 'lualine_*' },
+                }
+<
+            Name as many more as you like. See |iris-group-sets|.
+
+chrome_groups  (list, default nil) What `groups.chrome` was called before sets
+            were named. Still accepted, and still sets that one.
 
 bindings    (list) The entire configuration surface. iris ships none: nothing
             is painted until you declare it. See |iris-bindings|.
@@ -101,35 +111,76 @@ evaluated like any other.
 `priority` overrides declaration order, higher first. Bindings with equal
 priority keep declaration order.
 
+                                                                  *iris-scope*
+A recolor effect reaches every channel of every group unless the binding says
+otherwise, which is why an unscoped rainbow also cycles the visual selection,
+the matched bracket and the search highlight. Three optional fields narrow it: >lua
+    channels = { 'fg' }                 -- never touch backgrounds
+    groups   = { 'Normal', '@*' }       -- only these
+    except   = { 'Cursor', 'MatchParen' }  -- never these
+<
+An entry ending in `*` matches by prefix, so `@*` is every treesitter capture.
+Where `groups` and `except` disagree, `except` wins. `channels` applies to a
+spatial target too, where the channel is whichever one that target writes.
+
 ==============================================================================
 4. TARGETS                                                       *iris-targets*
 
-Five rendering paths with different capabilities.
+A target says which cells an effect touches and which channel it writes. It
+does not say which effects are welcome: every kind reaches every target that
+has anywhere to put it.
 
-`window`    A highlight namespace per window. Expresses `recolor` only:
-          semantic groups have no position.
+`window`    A highlight namespace per window, which is where a recolor effect
+          lands. A position-driven effect has no cells to go to in a namespace,
+          so it is sent to `background` for the pane that window shows.
 
 `background`  The whole pane as one surface, behind the text and on through
-          the space past it. Expresses `field`. This is what you want for a
-          wave or a glow; `cells` and `void` each cover only half a pane.
+          the space past it. This is what you want for a wave or a glow;
+          `cells` and `void` each cover only half a pane.
 
-`cells`     Extmarks over buffer text. Expresses `field` and `point`.
+`cells`     Extmarks over buffer text. A field colours the background under a
+          glyph; a point is its own colour and takes the glyph itself.
 
 `void`      Virtual text in the space past end of line, including whole empty
-          lines. Expresses `field` and `point`; a point lights one cell and
-          leaves its neighbours transparent. Separate from `cells` because it
-          inserts content rather than recolouring existing content.
+          lines. Separate from `cells` because it inserts content rather than
+          recolouring existing content.
 
-`chrome`    Statusline, tabline and winbar. Expresses every kind: its groups
-          have names, and it can emit positioned segments.
+`chrome`    Statusline, tabline and winbar, plus positioned segments a
+          position-driven effect renders. Its groups are the `chrome` set.
 
-`cursor`    `guicursor` plus a named highlight group. Expresses `recolor`.
+`cursor`    `guicursor` plus a named highlight group. A position-driven effect
+          has nowhere to go here, since the cursor is one cell the editor
+          draws itself, so such a binding is refused with a clear error.
 
-A target that cannot express an effect refuses it with a clear error and
-disables that binding, rather than failing silently or once per frame.
+`group:{key}`  Any named set of highlight groups. See |iris-group-sets|.
 
 `cursor` and `chrome` are global rather than window-scoped. The cursor is
 singular, and under 'laststatus' 3 there is one statusline for the editor.
+
+                                                          *iris-coverage*
+Extmarks belong to the buffer, not to a window, so a buffer open in two splits
+is painted once, over every line any of its panes shows. Neither pane ever
+shows the effect stopping partway down, and a pane nobody is looking at never
+decides what the focused one shows.
+
+The region is the lines the panes actually display, not the range they span.
+Two panes scrolled a thousand lines apart are two thin bands, and a closed fold
+hides whatever is inside it rather than being painted line by line.
+
+                                                        *iris-group-sets*
+A set of highlight groups is named in `groups` and addressed as a target: >lua
+    require('iris').setup({
+      groups = { diagnostics = { 'Diagnostic*' } },
+      bindings = {
+        { when = 'always', target = 'group:diagnostics', effects = { fx.saturation(0.6) } },
+      },
+    })
+<
+Each set transforms from a pristine copy of what it found, so no number of
+frames compounds, and a set that stops matching is put back exactly as it was.
+`group:airline` and `group:lualine` are there because a statusline plugin
+paints its own groups: pointing `chrome` at Neovim's alone makes it look like
+it does nothing to anyone running one.
 
 ==============================================================================
 5. EFFECTS                                                       *iris-effects*
@@ -137,13 +188,31 @@ singular, and under 'laststatus' 3 there is one statusline for the editor.
 Effects are pure functions over a sample and an injected context, returning a
 colour or nil. Three kinds, and the kind decides composition.
 
-`recolor` consumes an existing colour and is position-blind. These chain, in
-declaration order.
+`recolor` consumes a colour and gives one back. These chain, in declaration
+order. On a highlight group that colour is the group's; on a spatial target it
+is whatever is under the cell.
 
-`field` is dense, position-driven, and paints backgrounds. `point` is sparse,
-position-driven, and paints foregrounds. Both blend rather than chain, since
-each produces colour independently, and both accept `blend` (`over`, `multiply`,
-`screen`, `add`) and `alpha`.
+`field` is dense and position-driven, `point` sparse and position-driven. Both
+blend rather than chain, since each produces colour independently, and both
+accept `blend` (`over`, `multiply`, `screen`, `add`), `alpha` and
+`transparent`.
+
+Recolor runs first and the others blend onto the result, so combining them
+keeps both rather than throwing the recolor away wherever a field painted.
+
+                                                        *iris-transparency*
+`sample.color` is always what is already there, and `sample.transparent` says
+when nothing is. A transparent cell has no colour to transform or fade from, so
+it reads as black, because an effect needs something to work with; the flag is
+there so an effect can tell the difference.
+
+Every position-driven effect takes `transparent`, default true: >lua
+    fx.galaxy({ transparent = false })   -- no stars where the terminal shows through
+<
+An effect also declines a cell it has nothing to contribute to, and the cell is
+then left exactly as it was found. That is what keeps a sparse effect sparse,
+and what stops a quiet field from laying near-black over a transparent pane.
+iris never invents a background.
 
 Per-cell modulation of syntax foregrounds is deliberately out of scope: it
 requires resolving the underlying colour per cell, measured at 104ms per frame
@@ -177,7 +246,8 @@ fx.toward({spec})
                                                              *iris.fx.rainbow()*
 fx.rainbow({opts})
         Animated hue rotation. `opts.speed` in cycles per second,
-        `opts.strength` 0..1, `opts.min_saturation` 0..1. Keeps the sample's
+        `opts.strength` how much of the wheel a cycle covers,
+        `opts.min_saturation` 0..1. Keeps the sample's
         saturation and lightness, so it leaves greys untouched: raise
         `min_saturation` to give a white cursor or a monochrome theme
         something to rotate.
@@ -185,17 +255,26 @@ fx.rainbow({opts})
                                                                *iris.fx.solar()*
 fx.solar({opts})
         Drifting warm plasma built from fractal noise. `field`, animated.
-        `opts.speed`, `opts.scale`, `opts.intensity`.
+        `opts.speed`, `opts.intensity`, and `opts.scale` in pattern units per
+        100 columns, so the filaments keep their size whatever shape the
+        window is.
 
                                                              *iris.fx.oceanic()*
 fx.oceanic({opts})
         Travelling wavefronts, bent and broken up by noise. `field`, animated.
-        `opts.speed`, `opts.frequency`, `opts.intensity`.
+        `opts.speed`, `opts.intensity`, and `opts.frequency` in crests per 100
+        columns. Vertical distance counts double, since a terminal cell is
+        about twice as tall as it is wide.
 
                                                               *iris.fx.galaxy()*
 fx.galaxy({opts})
-        A sparse starfield. `point`, animated. `opts.speed`, `opts.density`
-        0..1, `opts.hue`. Stars hold still and only their brightness breathes.
+        A starfield that lives and dies. `point`, animated. `opts.speed`,
+        `opts.density` 0..1, `opts.hue`.
+
+        A cell is drawn, fades up from whatever was under it to its own
+        colour, fades back down, and goes out, and another cell is drawn next.
+        Every cell is a candidate every cycle, each carries its own offset into
+        it, and `density` is how many burn at once.
 
                                                                   *iris-speed*
 Every animated effect takes `speed`, in cycles per second. 1 is one full cycle
@@ -253,13 +332,22 @@ condition is opaque, so it subscribes the superset.
                         the configuration, written the way a binding is
                         written. A bare name uses a visible default; a single
                         unnamed value sets the effect's main parameter; the
-                        rest are named. Target and effect names complete with
-                        <Tab>. Applied effects stack. >
+                        rest are named. Applied effects stack. >
                             :Iris window brightness(0.3), saturation(0.4)
                             :Iris background oceanic(speed=0.3)
                             :Iris cursor rainbow(speed=2, min_saturation=0.8)
                             :Iris window toward(hue=120, amount=0.4)
+                            :Iris group:airline saturation(0.5)
+                            :Iris void galaxy(density=0.08, transparent=false)
 <
+                                                           *iris-completion*
+                        Everything completes with <Tab>, at any point in the
+                        line: targets and subcommands first, then effects,
+                        then an effect's parameters from inside its brackets,
+                        and the values of the parameters that take words
+                        rather than numbers. A parameter half-written after a
+                        comma completes as readily as one right after the
+                        bracket, so nothing has to be looked up in the source.
 :Iris reset             Drop every binding added with `:Iris apply`. The
                         configured bindings are untouched.
 
