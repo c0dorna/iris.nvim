@@ -12,30 +12,44 @@ local const = require('iris.const.error')
 ---it works under any colorscheme: a dark comment stays dark and only the hue
 ---travels. Greys have no hue and come out unchanged.
 ---Time is injected through `ctx`, never read from a clock here.
----@param opts? { period?: number, strength?: number }
+---@param opts? { speed?: number, strength?: number, min_saturation?: number }
 ---@return IrisEffect
 function M.new(opts)
   opts = opts or {}
-  local period = opts.period or 2000
+  local speed = opts.speed or 0.3
   local strength = opts.strength or 1
-  if type(period) ~= 'number' or period <= 0 then
-    error(error_module.new(const.code.INVALID_EFFECT, 'rainbow: period must be a positive number of milliseconds'))
+  local min_saturation = opts.min_saturation or 0
+  if type(speed) ~= 'number' or speed < 0 then
+    error(error_module.new(const.code.INVALID_EFFECT, 'rainbow: speed must be a number >= 0 (cycles per second)'))
   end
   if type(strength) ~= 'number' or strength < 0 then
     error(error_module.new(const.code.INVALID_EFFECT, 'rainbow: strength must be a number >= 0'))
   end
+  if type(min_saturation) ~= 'number' or min_saturation < 0 or min_saturation > 1 then
+    error(error_module.new(const.code.INVALID_EFFECT, 'rainbow: min_saturation must be a number in 0..1'))
+  end
   return {
     kind = 'recolor',
     name = 'rainbow',
-    animated = true,
-    params = { period = period, strength = strength },
+    animated = speed > 0,
+    params = { speed = speed, strength = strength, min_saturation = min_saturation },
     meta = {
-      period = { min = 200, max = 10000, step = 100 },
+      speed = { min = 0, max = 8, step = 0.05 },
       strength = { min = 0, max = 1, step = 0.05 },
+      min_saturation = { min = 0, max = 1, step = 0.05 },
     },
     fn = function(sample, ctx)
       local hsl = color.rgb_to_hsl(sample.color)
-      hsl.h = hsl.h + strength * 360 * ((ctx.time % period) / period)
+      -- A grey has no hue to travel, which is correct for body text but means
+      -- a white cursor or a monochrome theme sits perfectly still. Raising the
+      -- floor gives those something to rotate. Lightness has to come with it:
+      -- chroma is zero at pure white and pure black whatever the saturation,
+      -- so a white cursor stays white until it is pulled off the extreme.
+      if hsl.s < min_saturation then
+        hsl.s = min_saturation
+        hsl.l = math.max(0.25, math.min(0.75, hsl.l))
+      end
+      hsl.h = hsl.h + strength * 360 * (ctx.time / 1000 * speed % 1)
       return color.hsl_to_rgb(hsl)
     end,
   }

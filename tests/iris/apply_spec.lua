@@ -8,13 +8,13 @@ describe('iris.fx.build', function()
   end)
 
   it('builds a table effect under its primary key', function()
-    assert.equals(800, fx.build('rainbow', 800).params.period)
+    assert.equals(2, fx.build('rainbow', 2).params.speed)
     assert.equals(0.3, fx.build('galaxy', 0.3).params.density)
   end)
 
   it('falls back to a visible default when given no value', function()
     assert.equals(0.5, fx.build('brightness').params.factor)
-    assert.equals(2000, fx.build('rainbow').params.period)
+    assert.equals(0.3, fx.build('rainbow').params.speed)
   end)
 
   it('returns nil for an unknown effect', function()

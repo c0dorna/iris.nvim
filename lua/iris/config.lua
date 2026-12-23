@@ -5,16 +5,19 @@ if not ok then
   return vim.api.nvim_err_writeln(require('iris.const.error').import)
 end
 
----Built lazily so `iris.config` never requires `iris.fx` at module scope.
----@return IrisBinding[]
-local function default_bindings()
-  local fx = require('iris.fx')
-  return { { when = 'unfocused', target = 'window', effects = { fx.brightness(0.5), fx.saturation(0.5) } } }
-end
-
+---iris ships no bindings. Nothing is painted until the user asks for it, which
+---is the only defensible default for a plugin that recolours the whole editor.
 ---@return IrisConfig
 local function build_defaults()
-  return { enabled = true, fps = 30, quantize = 64, bindings = default_bindings() }
+  return {
+    enabled = true,
+    fps = 30,
+    quantize = 64,
+    pause_on_focus_lost = true,
+    unfocused_fps = nil,
+    chrome_groups = nil,
+    bindings = {},
+  }
 end
 
 ---@return IrisConfig

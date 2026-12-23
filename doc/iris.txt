@@ -67,7 +67,21 @@ quantize    (number, default 64) Colour levels per effect for spatial output.
             Trades banding for CPU. No effect ever generates one highlight
             group per cell.
 
-bindings    (list) The entire configuration surface. See |iris-bindings|.
+pause_on_focus_lost  (boolean, default true) Whether animation pauses when
+            Neovim loses focus. Macro record and replay and operator-pending
+            always pause regardless.
+
+unfocused_fps  (number, default nil) A separate frame rate while unfocused, for
+            keeping animation running in the background more cheaply. Ignored
+            when `pause_on_focus_lost` is true.
+
+chrome_groups  (list, default nil) Overrides which highlight groups the
+            `chrome` target recolours. The default covers Neovim's own chrome;
+            a statusline plugin paints its own groups, so point this at those
+            if `chrome` appears to do nothing.
+
+bindings    (list) The entire configuration surface. iris ships none: nothing
+            is painted until you declare it. See |iris-bindings|.
 
 List-valued fields are replaced wholesale rather than merged index by index, so
 a shorter user list never inherits the tail of the default.
@@ -95,11 +109,16 @@ Five rendering paths with different capabilities.
 `window`    A highlight namespace per window. Expresses `recolor` only:
           semantic groups have no position.
 
+`background`  The whole pane as one surface, behind the text and on through
+          the space past it. Expresses `field`. This is what you want for a
+          wave or a glow; `cells` and `void` each cover only half a pane.
+
 `cells`     Extmarks over buffer text. Expresses `field` and `point`.
 
 `void`      Virtual text in the space past end of line, including whole empty
-          lines. Expresses `field`. Separate from `cells` because it inserts
-          content rather than recolouring existing content.
+          lines. Expresses `field` and `point`; a point lights one cell and
+          leaves its neighbours transparent. Separate from `cells` because it
+          inserts content rather than recolouring existing content.
 
 `chrome`    Statusline, tabline and winbar. Expresses every kind: its groups
           have names, and it can emit positioned segments.
@@ -142,26 +161,46 @@ fx.saturation({factor})
 fx.temperature({shift})
         Warm or cool shift. `shift` -1..1.
 
+                                                                 *iris.fx.hue()*
+fx.hue({shift})
+        Rotates hue by a fixed number of degrees, positive or negative,
+        keeping saturation and lightness. A grey has no hue and is unchanged.
+
+                                                              *iris.fx.toward()*
+fx.toward({spec})
+        Moves a colour a fraction of the way toward a target on one axis.
+        Name exactly one of `hue`, `saturation`, `lightness` or `color`, plus
+        `amount` 0..1 (default 0.5). Hue takes the short way round the wheel. >lua
+            fx.toward({ hue = 120, amount = 0.5 })   -- noticeably greener
+            fx.toward({ color = '#000000', amount = 0.3 })
+<
                                                              *iris.fx.rainbow()*
 fx.rainbow({opts})
-        Animated hue rotation. `opts.period` in milliseconds, `opts.strength`
-        0..1. Keeps the sample's saturation and lightness, so it works under
-        any colorscheme and leaves greys untouched.
+        Animated hue rotation. `opts.speed` in cycles per second,
+        `opts.strength` 0..1, `opts.min_saturation` 0..1. Keeps the sample's
+        saturation and lightness, so it leaves greys untouched: raise
+        `min_saturation` to give a white cursor or a monochrome theme
+        something to rotate.
 
                                                                *iris.fx.solar()*
 fx.solar({opts})
-        A warm light source drifting through the window. `field`, animated.
-        `opts.period`, `opts.radius`, `opts.intensity`.
+        Drifting warm plasma built from fractal noise. `field`, animated.
+        `opts.speed`, `opts.scale`, `opts.intensity`.
 
                                                              *iris.fx.oceanic()*
 fx.oceanic({opts})
-        A travelling wave across the surface. `field`, animated.
-        `opts.period`, `opts.frequency`, `opts.intensity`.
+        Travelling wavefronts, bent and broken up by noise. `field`, animated.
+        `opts.speed`, `opts.frequency`, `opts.intensity`.
 
                                                               *iris.fx.galaxy()*
 fx.galaxy({opts})
-        A sparse starfield. `point`, animated. `opts.period`, `opts.density`
+        A sparse starfield. `point`, animated. `opts.speed`, `opts.density`
         0..1, `opts.hue`. Stars hold still and only their brightness breathes.
+
+                                                                  *iris-speed*
+Every animated effect takes `speed`, in cycles per second. 1 is one full cycle
+each second, 0.05 a slow drift, 4 frantic. 0 freezes the effect and starts no
+timer. There is no upper bound.
 
                                                               *iris.fx.custom()*
 fx.custom({spec})
@@ -209,17 +248,17 @@ condition is opaque, so it subscribes the superset.
                         Arrows adjust, <CR> accepts and prints the config line
                         to paste, <Esc> restores the original value.
 
-:Iris apply {target} {effect}[={value}] ...                     *iris-apply-cmd*
+:Iris {target} {effect}[({args})], ...                          *iris-apply-cmd*
                         Apply effects to a target immediately, without touching
-                        the configuration. {value} is the effect's most
-                        interesting parameter: `factor` for brightness and
-                        saturation, `shift` for temperature, `period` for
-                        rainbow, solar and oceanic, `density` for galaxy.
-                        Omitting it gives a deliberately visible default.
-                        Target and effect names complete with <Tab>. >
-                            :Iris apply window brightness=0.4
-                            :Iris apply window brightness=0.5 saturation=0.5
-                            :Iris apply cursor rainbow=800
+                        the configuration, written the way a binding is
+                        written. A bare name uses a visible default; a single
+                        unnamed value sets the effect's main parameter; the
+                        rest are named. Target and effect names complete with
+                        <Tab>. Applied effects stack. >
+                            :Iris window brightness(0.3), saturation(0.4)
+                            :Iris background oceanic(speed=0.3)
+                            :Iris cursor rainbow(speed=2, min_saturation=0.8)
+                            :Iris window toward(hue=120, amount=0.4)
 <
 :Iris reset             Drop every binding added with `:Iris apply`. The
                         configured bindings are untouched.

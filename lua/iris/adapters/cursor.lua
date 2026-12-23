@@ -96,10 +96,17 @@ function M.clear(target)
   if target.win ~= vim.api.nvim_get_current_win() then
     return
   end
+  M.cleanup()
+end
+
+---Restores `guicursor` and releases `IrisCursor`. Unlike `clear` this ignores
+---which window is current, because a reset has to land regardless of focus.
+function M.cleanup()
   if original_guicursor ~= nil then
     vim.o.guicursor = original_guicursor
     original_guicursor = nil
   end
+  vim.api.nvim_set_hl(0, TARGET_GROUP, {})
 end
 
 return M

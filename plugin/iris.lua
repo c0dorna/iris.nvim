@@ -5,63 +5,45 @@ vim.g.loaded_iris = true
 
 local subcommands = { 'enable', 'disable', 'toggle', 'refresh', 'inspect', 'tune', 'apply', 'reset' }
 
----Parses `name` or `name=value` into an effect, so a whole binding fits on one
----command line: `:Iris apply window brightness=0.4 saturation=0.3`.
----@param token string
----@return IrisEffect|nil effect
----@return string|nil err
-local function parse_effect(token)
-  local name, value = token:match('^([%a_]+)=(.+)$')
-  name = name or token
-  if value ~= nil and tonumber(value) == nil then
-    return nil, 'Iris: `' .. token .. '` has a non-numeric value'
+---Applies a parsed command tail, reporting any parse error as one clear line.
+---@param tail string
+local function apply(tail)
+  local parsed, err = require('iris.parse').command(tail)
+  if parsed == nil then
+    return vim.api.nvim_err_writeln('Iris: ' .. err)
   end
-  local built = require('iris.fx').build(name, value and tonumber(value) or nil)
-  if built == nil then
-    return nil, 'Iris: unknown effect `' .. name .. '`'
-  end
-  return built, nil
-end
-
----@param fargs string[]
-local function apply(fargs)
-  local target = fargs[2]
-  if target == nil or fargs[3] == nil then
-    return vim.api.nvim_err_writeln('Iris: usage is :Iris apply <target> <effect>[=value] ...')
-  end
-
-  local effects = {}
-  for i = 3, #fargs do
-    local effect, err = parse_effect(fargs[i])
-    if effect == nil then
-      return vim.api.nvim_err_writeln(err)
-    end
-    effects[#effects + 1] = effect
-  end
-
-  if require('iris').apply({ target = target, effects = effects }) ~= nil then
-    vim.api.nvim_echo({ { ('Iris: applied %d effect(s) to %s'):format(#effects, target), 'Comment' } }, false, {})
+  if require('iris').apply(parsed) ~= nil then
+    vim.api.nvim_echo(
+      { { ('Iris: applied %d effect(s) to %s'):format(#parsed.effects, parsed.target), 'Comment' } },
+      false,
+      {}
+    )
   end
 end
 
 vim.api.nvim_create_user_command('Iris', function(opts)
   local iris = require('iris')
   local cmd = opts.fargs[1]
+
   if cmd == 'tune' then
     require('iris.tune').run(opts.fargs[2])
-  elseif cmd == 'apply' then
-    apply(opts.fargs)
   elseif cmd == 'reset' then
     vim.api.nvim_echo({ { ('Iris: dropped %d applied binding(s)'):format(iris.reset()), 'Comment' } }, false, {})
   elseif cmd == 'inspect' then
     vim.print(iris.inspect())
-  elseif iris[cmd] ~= nil then
+  elseif cmd == 'apply' then
+    -- `:Iris apply window ...` still works; apply is just an optional word.
+    apply(opts.args:gsub('^%s*apply%s+', ''))
+  elseif cmd ~= nil and iris[cmd] ~= nil and type(iris[cmd]) == 'function' and #opts.fargs == 1 then
     iris[cmd]()
   else
-    vim.api.nvim_err_writeln('Iris: unknown subcommand: ' .. tostring(cmd))
+    -- Anything else is read as `<target> <effect>(...), <effect>(...)`, which
+    -- is the shortest thing to type and mirrors how a binding is written.
+    apply(opts.args)
   end
 end, {
   nargs = '+',
+  desc = 'iris: :Iris <target> <effect>(args), ... or a subcommand',
   complete = function(_, line)
     local args = vim.split(vim.trim(line), '%s+')
     local function starting_with(candidates)
@@ -71,15 +53,14 @@ end, {
     end
 
     if #args == 2 then
-      return starting_with(subcommands)
+      return starting_with(vim.list_extend(vim.list_slice(require('iris.adapters').kinds(), 1), subcommands))
     end
     if args[2] == 'tune' and #args == 3 then
       return starting_with(require('iris.fx').names())
     end
-    if args[2] == 'apply' then
-      -- Position 3 is the target; everything after it is an effect.
-      return starting_with(#args == 3 and require('iris.adapters').kinds() or require('iris.fx').names())
+    if args[2] == 'apply' and #args == 3 then
+      return starting_with(require('iris.adapters').kinds())
     end
-    return {}
+    return starting_with(require('iris.fx').names())
   end,
 })

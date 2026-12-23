@@ -17,6 +17,8 @@ local constructors = {
   solar = require('iris.fx.solar').new,
   oceanic = require('iris.fx.oceanic').new,
   galaxy = require('iris.fx.galaxy').new,
+  hue = require('iris.fx.hue').new,
+  toward = require('iris.fx.toward').new,
 }
 
 M.brightness = constructors.brightness
@@ -26,6 +28,8 @@ M.rainbow = constructors.rainbow
 M.solar = constructors.solar
 M.oceanic = constructors.oceanic
 M.galaxy = constructors.galaxy
+M.hue = constructors.hue
+M.toward = constructors.toward
 
 ---@param name string
 ---@return (fun(param: number): IrisEffect)|nil
@@ -43,9 +47,10 @@ local PRIMARY = {
   brightness = { scalar = true, default = 0.5 },
   saturation = { scalar = true, default = 0.5 },
   temperature = { scalar = true, default = 0.3 },
-  rainbow = { key = 'period', default = 2000 },
-  solar = { key = 'period', default = 12000 },
-  oceanic = { key = 'period', default = 9000 },
+  hue = { scalar = true, default = 60 },
+  rainbow = { key = 'speed', default = 0.3 },
+  solar = { key = 'speed', default = 0.08 },
+  oceanic = { key = 'speed', default = 0.12 },
   galaxy = { key = 'density', default = 0.05 },
 }
 

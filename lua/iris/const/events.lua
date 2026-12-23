@@ -24,7 +24,7 @@ M.condition_events = {
 M.spatial_events = { 'WinScrolled', 'WinResized', 'TextChanged', 'TextChangedI' }
 
 ---@type table<string, boolean>
-M.spatial_targets = { cells = true, void = true }
+M.spatial_targets = { background = true, cells = true, void = true }
 
 ---Events a target kind needs regardless of its condition. The cursor is the
 ---interesting case: `target = 'cursor'` is almost always mode-sensitive, so the

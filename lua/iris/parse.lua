@@ -1,0 +1,150 @@
+local M = {}
+
+local ok, _ = pcall(require, 'iris.error')
+if not ok then
+  return vim.api.nvim_err_writeln(require('iris.const.error').import)
+end
+
+---Reads a Lua-ish literal: a number, a quoted string, a bare `#rrggbb`, or a
+---bare word. Command lines are not Lua, so this stays deliberately small.
+---@param text string
+---@return number|string
+local function literal(text)
+  local number = tonumber(text)
+  if number ~= nil then
+    return number
+  end
+  local quoted = text:match("^'(.*)'$") or text:match('^"(.*)"$')
+  return quoted or text
+end
+
+---Splits an argument list on commas that are not inside brackets or quotes.
+---@param text string
+---@return string[]
+local function split_args(text)
+  local out, depth, quote, current = {}, 0, nil, {}
+  for i = 1, #text do
+    local c = text:sub(i, i)
+    if quote ~= nil then
+      if c == quote then
+        quote = nil
+      end
+      current[#current + 1] = c
+    elseif c == "'" or c == '"' then
+      quote = c
+      current[#current + 1] = c
+    elseif c == '(' or c == '{' or c == '[' then
+      depth = depth + 1
+      current[#current + 1] = c
+    elseif c == ')' or c == '}' or c == ']' then
+      depth = depth - 1
+      current[#current + 1] = c
+    elseif c == ',' and depth == 0 then
+      out[#out + 1] = table.concat(current)
+      current = {}
+    else
+      current[#current + 1] = c
+    end
+  end
+  out[#out + 1] = table.concat(current)
+
+  local trimmed = {}
+  for _, piece in ipairs(out) do
+    piece = vim.trim(piece)
+    if piece ~= '' then
+      trimmed[#trimmed + 1] = piece
+    end
+  end
+  return trimmed
+end
+
+---Parses one effect call: `brightness`, `brightness(0.3)`, or
+---`toward(hue=120, amount=0.5)`.
+---@param text string
+---@return { name: string, positional: number|nil, named: table|nil }|nil call
+---@return string|nil err
+function M.call(text)
+  local name, args = text:match('^([%a_][%w_]*)%s*%((.*)%)$')
+  if name == nil then
+    name = text:match('^([%a_][%w_]*)$')
+    if name == nil then
+      return nil, 'cannot read `' .. text .. '` as an effect'
+    end
+    return { name = name }
+  end
+
+  local positional, named = nil, nil
+  for _, arg in ipairs(split_args(args)) do
+    local key, value = arg:match('^([%a_][%w_]*)%s*=%s*(.+)$')
+    if key ~= nil then
+      named = named or {}
+      named[key] = literal(value)
+    elseif positional ~= nil or named ~= nil then
+      return nil, '`' .. name .. '` takes one bare value; name the rest, as in speed=2'
+    else
+      local number = tonumber(arg)
+      if number == nil then
+        return nil, '`' .. name .. '` got a non-numeric value `' .. arg .. '`'
+      end
+      positional = number
+    end
+  end
+
+  return { name = name, positional = positional, named = named }
+end
+
+---Parses a whole command tail: a target followed by a comma-separated list of
+---effect calls.
+---
+---    window brightness(0.3), saturation(0.4)
+---    cursor rainbow(speed=2, min_saturation=0.8)
+---    background oceanic
+---
+---@param text string
+---@return { target: string, effects: IrisEffect[] }|nil parsed
+---@return string|nil err
+function M.command(text)
+  local target, rest = vim.trim(text):match('^([%a_][%w_]*)%s+(.+)$')
+  if target == nil then
+    return nil, 'usage: :Iris <target> <effect>[(args)], <effect>[(args)]'
+  end
+
+  local fx = require('iris.fx')
+  local effects = {}
+  for _, piece in ipairs(split_args(rest)) do
+    local call, err = M.call(piece)
+    if call == nil then
+      return nil, err
+    end
+
+    local constructor = fx.get(call.name)
+    if constructor == nil then
+      return nil, 'unknown effect `' .. call.name .. '`'
+    end
+
+    -- Named arguments go straight to the constructor, which is the only form
+    -- that reaches every parameter. A bare value goes through `build`, which
+    -- knows whether this effect takes a scalar or a table.
+    local built_ok, built
+    if call.named ~= nil then
+      built_ok, built = pcall(constructor, call.named)
+    else
+      built_ok, built = pcall(fx.build, call.name, call.positional)
+    end
+
+    if not built_ok then
+      return nil, type(built) == 'table' and built.message or tostring(built)
+    end
+    if built == nil then
+      return nil, 'unknown effect `' .. call.name .. '`'
+    end
+    effects[#effects + 1] = built
+  end
+
+  if #effects == 0 then
+    return nil, 'no effects given'
+  end
+  return { target = target, effects = effects }
+end
+
+return M

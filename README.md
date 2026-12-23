@@ -42,23 +42,25 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 { 'paulo-granthon/iris.nvim', opts = {} }
 ```
 
-Calling `setup()` with no arguments gives you the one default binding:
-unfocused windows dim proportionally.
+**iris ships no bindings.** Installing it changes nothing until you ask for
+something; every effect, target and condition is yours to declare.
 
 ## Configuration
 
 ```lua
+local fx = require('iris.fx')
+
 require('iris').setup({
   enabled = true,
-  fps = 30,      -- 0 disables animation; static effects still apply
-  quantize = 64, -- colour levels per effect, for spatial output
+  fps = 30,       -- 0 disables animation; static effects still apply
+  quantize = 64,  -- colour levels per effect, for spatial output
+
+  pause_on_focus_lost = true, -- false keeps animating while Neovim is in the background
+  unfocused_fps = nil,        -- a lower frame rate while unfocused, instead of pausing
+  chrome_groups = nil,        -- override which groups `chrome` recolours
 
   bindings = {
-    {
-      when = 'unfocused',
-      target = 'window',
-      effects = { require('iris.fx').brightness(0.5), require('iris.fx').saturation(0.5) },
-    },
+    { when = 'unfocused', target = 'window', effects = { fx.brightness(0.5), fx.saturation(0.5) } },
   },
 })
 ```
@@ -78,7 +80,10 @@ local fx = require('iris.fx')
 -- Dim what is not focused.
 { when = 'unfocused', target = 'window', effects = { fx.brightness(0.5) } }
 
--- A wave in the empty space past end of line.
+-- A wave across the whole pane, behind the text and past it.
+{ when = 'always', target = 'background', effects = { fx.oceanic() } }
+
+-- Or only in the empty space past end of line.
 { when = 'always', target = 'void', effects = { fx.oceanic() } }
 
 -- Stars over the buffer text.
@@ -87,8 +92,9 @@ local fx = require('iris.fx')
 -- A dimmer statusline.
 { when = 'always', target = 'chrome', effects = { fx.brightness(0.7) } }
 
--- A rainbow cursor while inserting.
-{ when = 'mode:i', target = 'cursor', effects = { fx.rainbow({ period = 2000 }) } }
+-- A rainbow cursor while inserting. min_saturation matters here: a white
+-- cursor is a grey, and a grey has no hue to rotate.
+{ when = 'mode:i', target = 'cursor', effects = { fx.rainbow({ speed = 1, min_saturation = 0.8 }) } }
 ```
 
 Two bindings matching at once is normal, not a conflict. iris recomputes rather
@@ -100,8 +106,9 @@ windows that existed before iris loaded are evaluated like any other.
 | Target | Mechanism | Expresses |
 |---|---|---|
 | `window` | highlight namespace per window | `recolor` |
+| `background` | the whole pane, behind text and past it | `field` |
 | `cells` | extmarks over buffer text | `field`, `point` |
-| `void` | virtual text past end of line | `field` |
+| `void` | virtual text past end of line | `field`, `point` |
 | `chrome` | statusline, tabline, winbar groups and segments | `recolor`, `field`, `point` |
 | `cursor` | `guicursor` plus a named group | `recolor` |
 
@@ -124,7 +131,9 @@ in declaration order.
 | `fx.brightness(factor)` | `factor` 0..2, multiplicative |
 | `fx.saturation(factor)` | `factor` 0..2, toward the luma grey |
 | `fx.temperature(shift)` | `shift` -1..1, cool to warm |
-| `fx.rainbow({ period, strength })` | `period` ms, `strength` 0..1. Animated. Keeps saturation and lightness, so it leaves greys alone |
+| `fx.hue(shift)` | rotate hue by `shift` degrees, positive or negative |
+| `fx.toward({ ... })` | move a fraction of the way to a target: `{ hue = 120, amount = 0.5 }`, or `saturation`, `lightness`, `color = '#rrggbb'`. `amount` 0..1, default 0.5 |
+| `fx.rainbow({ speed, strength, min_saturation })` | animated hue rotation. Keeps saturation and lightness, so it leaves greys alone unless you raise `min_saturation` |
 
 **`field`** is dense and position-driven, and paints backgrounds. **`point`** is
 sparse and position-driven, and paints foregrounds. Both **blend** rather than
@@ -133,9 +142,16 @@ chain, since each produces colour independently, and both accept `blend`
 
 | Effect | Kind | Parameters |
 |---|---|---|
-| `fx.solar({ period, radius, intensity })` | `field` | A warm light source drifting through the window |
-| `fx.oceanic({ period, frequency, intensity })` | `field` | A travelling wave across the surface |
-| `fx.galaxy({ period, density, hue })` | `point` | A sparse starfield; stars hold still and twinkle |
+| `fx.solar({ speed, scale, intensity })` | `field` | Drifting warm plasma, built from fractal noise |
+| `fx.oceanic({ speed, frequency, intensity })` | `field` | Travelling wavefronts, bent and broken up by noise |
+| `fx.galaxy({ speed, density, hue })` | `point` | A sparse starfield; stars hold still and twinkle |
+
+### Speed
+
+Every animated effect takes `speed`, in **cycles per second**. `1` is one full
+cycle each second, `0.05` is a slow drift, `4` is frantic, and `0` freezes the
+effect entirely and starts no timer. There is no upper bound; the sweet spot is
+yours to find, and `:Iris tune` is the fastest way to find it.
 
 Field effects are opaque by nature, so they are never on by default. Only the
 proportional dim ships enabled.
@@ -188,27 +204,31 @@ in use. Declare no `mode:` condition and `ModeChanged` is never subscribed.
 | `:Iris refresh` | Recompute every target |
 | `:Iris inspect` | Matched bindings and resolved colours for the current window |
 | `:Iris tune <effect>` | Adjust a parameter live, then print the config line to paste |
-| `:Iris apply <target> <effect>[=value] ...` | Apply effects to a target right now |
+| `:Iris <target> <effect>(args), ...` | Apply effects to a target right now |
 | `:Iris reset` | Drop everything applied that way |
 
 ### Trying effects out
 
-`:Iris apply` runs a binding immediately without touching your config, which is
-the fastest way to see what an effect actually looks like:
+`:Iris` runs a binding immediately without touching your config, written the
+same way you would write the binding itself:
 
 ```vim
-:Iris apply window brightness=0.4
-:Iris apply window brightness=0.5 saturation=0.5
-:Iris apply cursor rainbow=800
-:Iris apply void oceanic
+:Iris window brightness(0.3), saturation(0.4)
+:Iris background oceanic(speed=0.3)
+:Iris cursor rainbow(speed=2, min_saturation=0.8)
+:Iris window toward(hue=120, amount=0.4)
+:Iris cells galaxy
 :Iris reset
 ```
 
-The value is each effect's most interesting parameter (`factor` for
-`brightness` and `saturation`, `shift` for `temperature`, `period` for
-`rainbow`, `solar` and `oceanic`, `density` for `galaxy`), and omitting it
-gives a deliberately visible default. Target and effect names complete with
+A bare effect name uses a deliberately visible default. A single unnamed value
+sets that effect's most interesting parameter (`factor`, `shift`, `speed` or
+`density`); anything else is named. Target and effect names complete with
 `<Tab>`.
+
+**Applied effects stack**, which is the point: combining them is how you find a
+look. `:Iris reset` unwinds the whole stack and returns the editor exactly to
+where it started.
 
 The Lua form takes exactly the shape a config binding takes, so what you try is
 what you paste:
@@ -216,7 +236,7 @@ what you paste:
 ```lua
 local iris, fx = require('iris'), require('iris.fx')
 
-iris.apply({ target = 'window', effects = { fx.rainbow({ period = 1200 }) } })
+iris.apply({ target = 'window', effects = { fx.rainbow({ speed = 0.8 }) } })
 iris.apply('cursor', { fx.rainbow() })   -- terser, same thing
 iris.applied()                            -- what is currently applied
 iris.reset()                              -- drop it all
@@ -225,6 +245,17 @@ iris.reset()                              -- drop it all
 Applied bindings default to `when = 'always'`, compose with your configured
 ones rather than replacing them, and are dropped by `iris.reset()` or the next
 `iris.setup()`.
+
+### Animation while unfocused
+
+By default animation pauses when Neovim loses focus, and always pauses during
+macro record and replay and in operator-pending state. Set
+`pause_on_focus_lost = false` to keep it running, or `unfocused_fps` to keep it
+running more cheaply:
+
+```lua
+require('iris').setup({ pause_on_focus_lost = false, unfocused_fps = 5 })
+```
 
 `:Iris tune` is not a nicety. Choosing a dim strength by computing hex tables
 and guessing is what motivated this plugin, and every effect with a numeric

@@ -39,6 +39,10 @@ local original = {}
 ---@type table<number, string>
 local rendered = {}
 
+---Segment groups this adapter has published, so it can take them back.
+---@type table<string, boolean>
+local generated = {}
+
 ---@return { recolor: boolean, spatial: boolean }
 function M.capabilities()
   return { recolor = true, spatial = true }
@@ -52,7 +56,12 @@ end
 
 ---@param layer IrisLayer
 local function recolor(layer)
-  for _, name in ipairs(M.groups) do
+  -- The default list covers Neovim's own chrome. A statusline plugin paints
+  -- its own groups (vim-airline uses airline_a and friends), so the list is
+  -- configurable: without that, `chrome` looks like it does nothing at all to
+  -- anyone running one.
+  local groups = config.options.chrome_groups or M.groups
+  for _, name in ipairs(groups) do
     if original[name] == nil then
       original[name] = vim.api.nvim_get_hl(0, { name = name, link = false })
     end
@@ -82,6 +91,7 @@ local function render_segments(target, layer)
   end
 
   for i, rgb in ipairs(strip.colors) do
+    generated['IrisChrome' .. i] = true
     vim.api.nvim_set_hl(0, 'IrisChrome' .. i, { bg = color.rgb_to_num(rgb) })
   end
 
@@ -130,6 +140,21 @@ function M.clear(target)
   end
   original = {}
   rendered[target.win] = nil
+end
+
+---Restores the chrome groups and releases the generated segment groups. Unlike
+---`clear` this ignores which window is current, because a reset has to land
+---even if focus moved since the paint.
+function M.cleanup()
+  for name, def in pairs(original) do
+    vim.api.nvim_set_hl(0, name, def)
+  end
+  original = {}
+  for name in pairs(generated) do
+    vim.api.nvim_set_hl(0, name, {})
+  end
+  generated = {}
+  rendered = {}
 end
 
 return M

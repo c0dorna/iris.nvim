@@ -41,13 +41,26 @@ function M.accepts(kind, effect_kind)
   return caps.spatial == true
 end
 
+---Hands every adapter that owns global state a chance to give it back.
+---Called on reset and disable: `clear` only unpaints one target, while the
+---groups adapters publish into the global namespace outlive any single target.
+function M.cleanup_all()
+  for _, kind in ipairs(M.kinds()) do
+    local adapter = registry[kind]
+    if adapter ~= nil and type(adapter.cleanup) == 'function' then
+      pcall(adapter.cleanup)
+    end
+  end
+end
+
 ---Registered kinds, in a stable order so refresh visits adapters predictably.
 ---@return string[]
 function M.kinds()
-  return { 'window', 'cells', 'void', 'chrome', 'cursor' }
+  return { 'window', 'background', 'cells', 'void', 'chrome', 'cursor' }
 end
 
 M.register('window', require('iris.adapters.window'))
+M.register('background', require('iris.adapters.background'))
 M.register('cells', require('iris.adapters.cells'))
 M.register('void', require('iris.adapters.void'))
 M.register('chrome', require('iris.adapters.chrome'))

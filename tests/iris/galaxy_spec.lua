@@ -35,7 +35,7 @@ describe('iris.fx.galaxy', function()
   end)
 
   it('keeps stars in place across frames, twinkling rather than teleporting', function()
-    local spec = fx.galaxy({ density = 0.1, period = 1000 })
+    local spec = fx.galaxy({ density = 0.1, speed = 1 })
     local function star_set(time)
       local set = {}
       for row = 1, 24 do
@@ -51,7 +51,7 @@ describe('iris.fx.galaxy', function()
   end)
 
   it('varies a star brightness over time', function()
-    local spec = fx.galaxy({ density = 1, period = 1000 })
+    local spec = fx.galaxy({ density = 1, speed = 1 })
     local s = { row = 3, col = 9, width = 80, height = 24 }
     assert.is_true(require('iris.color').luma(spec.fn(s, ctx(0))) ~= require('iris.color').luma(spec.fn(s, ctx(400))))
   end)

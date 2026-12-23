@@ -7,21 +7,23 @@ end
 
 local color = require('iris.color')
 local const = require('iris.const.error')
+local noise = require('iris.noise')
 
 local VALID_BLEND = { over = true, multiply = true, screen = true, add = true }
 
----A travelling wave across the whole surface. Dense by construction, like any
----field: every cell gets an answer.
----Positions are normalized to 0..1 so the effect reads the same at any size.
----@param opts? { period?: number, frequency?: number, intensity?: number, blend?: string, alpha?: number }
+---Travelling wavefronts, displaced by fractal noise so they bend and break up
+---instead of marching as clean stripes. Dense by construction, like any field.
+---Positions normalize to 0..1 so it reads the same at any window size, and the
+---field scrolls continuously rather than looping, so there is no seam.
+---@param opts? { speed?: number, frequency?: number, intensity?: number, blend?: string, alpha?: number }
 ---@return IrisEffect
 function M.new(opts)
   opts = opts or {}
-  local period, frequency = opts.period or 9000, opts.frequency or 1.5
+  local speed, frequency = opts.speed or 0.12, opts.frequency or 2.5
   local intensity, blend, alpha = opts.intensity or 0.3, opts.blend or 'over', opts.alpha == nil and 1 or opts.alpha
 
-  if type(period) ~= 'number' or period <= 0 then
-    error(error_module.new(const.code.INVALID_EFFECT, 'oceanic: period must be a positive number of milliseconds'))
+  if type(speed) ~= 'number' or speed < 0 then
+    error(error_module.new(const.code.INVALID_EFFECT, 'oceanic: speed must be a number >= 0'))
   end
   if type(frequency) ~= 'number' or frequency <= 0 then
     error(error_module.new(const.code.INVALID_EFFECT, 'oceanic: frequency must be a positive number'))
@@ -36,26 +38,30 @@ function M.new(opts)
   return {
     kind = 'field',
     name = 'oceanic',
-    animated = true,
+    animated = speed > 0,
     blend = blend,
     alpha = alpha,
-    params = { period = period, frequency = frequency, intensity = intensity },
+    params = { speed = speed, frequency = frequency, intensity = intensity },
     meta = {
-      period = { min = 1000, max = 60000, step = 500 },
-      frequency = { min = 0.2, max = 6, step = 0.1 },
+      speed = { min = 0, max = 4, step = 0.01 },
+      frequency = { min = 0.2, max = 8, step = 0.1 },
       intensity = { min = 0, max = 1, step = 0.05 },
     },
     fn = function(sample, ctx)
       local x = (sample.col - 1) / math.max(1, sample.width - 1)
       local y = (sample.row - 1) / math.max(1, sample.height - 1)
-      local t = 2 * math.pi * ((ctx.time % period) / period)
-      -- Summed, not multiplied. Multiplying two counter-travelling waves makes
-      -- both flip sign together at half a period, so the product returns to
-      -- itself and the surface visibly freezes twice per cycle. Summing keeps
-      -- the exact loop at a full period without that degeneracy.
-      local wave = math.sin(2 * math.pi * frequency * x + t) + math.sin(2 * math.pi * frequency * 0.6 * y - t)
-      local v = (wave / 2 + 1) / 2
-      return color.hsl_to_rgb({ h = 188 + 42 * v, s = 0.62, l = intensity * (0.35 + 0.65 * v) })
+      local drift = ctx.time / 1000 * speed
+
+      -- Noise displaces the wave's phase, so crests wander and interfere
+      -- rather than staying parallel. A plain sine here looked like a barcode.
+      local swell = noise.fbm(x * 2.0 + drift * 0.5, y * 1.4 - drift * 0.3, 3)
+      local wave = math.sin((x * frequency + y * frequency * 0.35 + swell * 2.2 - drift) * 2 * math.pi)
+      local v = (wave + 1) / 2
+      -- Bias toward the troughs so the surface reads as water with highlights
+      -- on the crests, rather than an even wash.
+      v = v * v * (0.35 + 0.65 * swell)
+
+      return color.hsl_to_rgb({ h = 186 + 46 * v, s = 0.55 + 0.2 * v, l = intensity * (0.18 + 0.82 * v) })
     end,
   }
 end

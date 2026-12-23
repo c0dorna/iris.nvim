@@ -1,0 +1,75 @@
+local parse = require('iris.parse')
+
+describe('iris.parse.call', function()
+  it('reads a bare effect name', function()
+    assert.same({ name = 'brightness' }, parse.call('brightness'))
+  end)
+
+  it('reads one positional number', function()
+    local call = parse.call('brightness(0.3)')
+    assert.equals('brightness', call.name)
+    assert.equals(0.3, call.positional)
+  end)
+
+  it('reads named arguments', function()
+    local call = parse.call('rainbow(speed=2, min_saturation=0.8)')
+    assert.equals('rainbow', call.name)
+    assert.same({ speed = 2, min_saturation = 0.8 }, call.named)
+  end)
+
+  it('reads a quoted and a bare hex string', function()
+    assert.equals('#ff0000', parse.call("toward(color='#ff0000')").named.color)
+    assert.equals('#ff0000', parse.call('toward(color=#ff0000)').named.color)
+  end)
+
+  it('rejects a second bare value, which would be ambiguous', function()
+    assert.is_nil(parse.call('brightness(0.3, 0.4)'))
+  end)
+
+  it('rejects a non-numeric bare value and unreadable text', function()
+    assert.is_nil(parse.call('brightness(abc)'))
+    assert.is_nil(parse.call('!!'))
+  end)
+end)
+
+describe('iris.parse.command', function()
+  it('parses a target and one effect', function()
+    local parsed = parse.command('window brightness(0.3)')
+    assert.equals('window', parsed.target)
+    assert.equals(1, #parsed.effects)
+    assert.equals(0.3, parsed.effects[1].params.factor)
+  end)
+
+  -- The whole point of the grammar: a binding fits on one line, in the order
+  -- it would be written in a config.
+  it('parses several comma-separated effects', function()
+    local parsed = parse.command('window brightness(0.3), saturation(0.4)')
+    assert.equals(2, #parsed.effects)
+    assert.equals('brightness', parsed.effects[1].name)
+    assert.equals('saturation', parsed.effects[2].name)
+  end)
+
+  it('does not split on a comma inside an argument list', function()
+    local parsed = parse.command('cursor rainbow(speed=2, min_saturation=0.8)')
+    assert.equals(1, #parsed.effects)
+    assert.equals(2, parsed.effects[1].params.speed)
+    assert.equals(0.8, parsed.effects[1].params.min_saturation)
+  end)
+
+  it('accepts a bare effect and falls back to its default', function()
+    local parsed = parse.command('background oceanic')
+    assert.equals('background', parsed.target)
+    assert.equals('oceanic', parsed.effects[1].name)
+  end)
+
+  it('surfaces a constructor error as a readable message', function()
+    local parsed, err = parse.command('window rainbow(speed=-4)')
+    assert.is_nil(parsed)
+    assert.is_truthy(err:find('speed', 1, true))
+  end)
+
+  it('rejects an unknown effect and a missing target', function()
+    assert.is_nil(parse.command('window plaid'))
+    assert.is_nil(parse.command('window'))
+  end)
+end)

@@ -23,12 +23,26 @@ function M.bump_generation()
   M.generation = M.generation + 1
 end
 
+---Prefix every highlight group iris generates carries. The snapshot filters
+---these out, which is load-bearing rather than tidy: adapters publish generated
+---groups into the global namespace, so without this filter a colorscheme
+---generation bump would feed iris's own output back in as the base and every
+---later frame would transform an already-transformed colour, permanently.
+M.GENERATED_PREFIX = 'Iris'
+
 ---One `nvim_get_hl(0, {})` per generation (measured 1.57 ms for 1125 groups),
 ---shared by compose's base lookup and the window adapter's paint pass.
+---Excludes iris-generated groups; see GENERATED_PREFIX.
 ---@return table<string, table>
 function M.hl_snapshot()
   if snapshot_cache.generation ~= M.generation then
-    snapshot_cache = { generation = M.generation, groups = vim.api.nvim_get_hl(0, {}) }
+    local groups = {}
+    for name, def in pairs(vim.api.nvim_get_hl(0, {})) do
+      if not vim.startswith(name, M.GENERATED_PREFIX) then
+        groups[name] = def
+      end
+    end
+    snapshot_cache = { generation = M.generation, groups = groups }
   end
   return snapshot_cache.groups
 end

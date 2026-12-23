@@ -74,6 +74,16 @@ local function all_bindings()
   return vim.list_extend(out, M.transient)
 end
 
+---Clears the `disabled` flag on every configured binding. A binding is
+---disabled when one of its effects fails, which is right for that frame but
+---wrong forever: without this a single bad frame silently kills a binding for
+---the rest of the session and no amount of resetting brings it back.
+local function revive_bindings()
+  for _, binding in ipairs(config.options.bindings or {}) do
+    binding.disabled = nil
+  end
+end
+
 ---Whether every effect in a binding is expressible on its target. Reports once
 ---per binding and disables it, rather than letting the adapter fail per frame.
 ---@param binding IrisBinding
@@ -150,7 +160,13 @@ function M.refresh()
   -- Idempotent by design, so calling it every refresh is the intended usage:
   -- it starts the timer the first frame an animated binding matches, retunes
   -- it when fps changes, and stops it as soon as nothing on screen animates.
-  scheduler.sync(animating, config.options.fps, M.refresh)
+  -- An unfocused editor can be given its own frame rate, for users who want
+  -- animation to keep running in the background but cost less.
+  local fps = config.options.fps
+  if not state.editor_focused and config.options.unfocused_fps ~= nil then
+    fps = config.options.unfocused_fps
+  end
+  scheduler.sync(animating, fps, M.refresh)
 end
 
 local function schedule_refresh()
@@ -200,6 +216,7 @@ function M.setup(options)
   -- `setup` replaces the configuration wholesale, so leaving ad-hoc bindings
   -- behind would make a fresh setup silently inherit them.
   M.transient = {}
+  adapters.cleanup_all()
   wire()
   M.refresh()
   return config.options
@@ -280,6 +297,12 @@ end
 function M.reset()
   local dropped = #M.transient
   M.transient = {}
+  -- Adapters publish highlight groups into the global namespace and cache
+  -- painted namespaces. Clearing a target unpaints it but leaves both behind,
+  -- and a leftover generated group is read back as part of the theme after the
+  -- next colorscheme change. A reset has to hand all of that back.
+  adapters.cleanup_all()
+  revive_bindings()
   wire()
   M.refresh()
   return dropped
@@ -293,6 +316,7 @@ end
 function M.disable()
   config.options.enabled = false
   M.refresh()
+  adapters.cleanup_all()
 end
 
 function M.toggle()
