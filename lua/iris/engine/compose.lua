@@ -16,14 +16,79 @@ local CHANNELS = { 'fg', 'bg', 'sp' }
 ---is free to decline the cell instead.
 local NOTHING = { r = 0, g = 0, b = 0 }
 
----@param effects { binding: number, effect: IrisEffect }[]
+---@param effects { binding: number, effect: IrisEffect, scope: table|nil }[]
 ---@return string
 local function cache_key(effects)
   local parts = {}
   for _, e in ipairs(effects) do
-    parts[#parts + 1] = e.effect.name .. vim.inspect(e.effect.params, { newline = '', indent = '' })
+    parts[#parts + 1] = e.effect.name
+      .. vim.inspect(e.effect.params, { newline = '', indent = '' })
+      .. vim.inspect(e.scope, { newline = '', indent = '' })
   end
   return table.concat(parts, '|')
+end
+
+---Whether a name is in a list, where an entry ending in `*` matches by prefix.
+---That is what makes a whole family addressable: `@*` is every treesitter
+---capture, `airline_*` is everything a statusline plugin publishes.
+---@param list string[]
+---@param name string
+---@return boolean
+local function listed(list, name)
+  for _, pattern in ipairs(list) do
+    if pattern == name then
+      return true
+    end
+    local prefix = pattern:match('^(.*)%*$')
+    if prefix ~= nil and vim.startswith(name, prefix) then
+      return true
+    end
+  end
+  return false
+end
+
+---What a binding limits its effects to. Nil when it limits nothing, which is
+---the default and costs one comparison per call.
+---@param binding IrisBinding
+---@return table|nil
+local function scope_of(binding)
+  if binding.channels == nil and binding.groups == nil and binding.except == nil then
+    return nil
+  end
+  local channels = nil
+  if binding.channels ~= nil then
+    channels = {}
+    for _, channel in ipairs(binding.channels) do
+      channels[channel] = true
+    end
+  end
+  return { channels = channels, groups = binding.groups, except = binding.except }
+end
+
+---Whether an effect reaches this colour. A binding that names no scope reaches
+---everything; this is what keeps a rainbow on the text from also cycling the
+---visual selection, the matched bracket and every other group that happens to
+---carry a background.
+---@param scope table|nil
+---@param group string|nil
+---@param channel string|nil
+---@return boolean
+local function in_scope(scope, group, channel)
+  if scope == nil then
+    return true
+  end
+  if scope.channels ~= nil and channel ~= nil and not scope.channels[channel] then
+    return false
+  end
+  if group ~= nil then
+    if scope.groups ~= nil and not listed(scope.groups, group) then
+      return false
+    end
+    if scope.except ~= nil and listed(scope.except, group) then
+      return false
+    end
+  end
+  return true
 end
 
 ---@param rgb any
@@ -42,8 +107,9 @@ end
 function M.layer(matched, base, ctx)
   local effects, fields, points, animated = {}, {}, {}, false
   for bi, binding in ipairs(matched) do
+    local scope = scope_of(binding)
     for _, effect in ipairs(binding.effects) do
-      local entry = { binding = bi, effect = effect }
+      local entry = { binding = bi, effect = effect, scope = scope }
       if effect.kind == 'recolor' then
         effects[#effects + 1] = entry
       elseif effect.kind == 'field' then
@@ -128,7 +194,7 @@ function M.layer(matched, base, ctx)
   ---@return IrisRgb
   local function run_chain(rgb, sample)
     for _, e in ipairs(effects) do
-      if not layer._failed[e.effect] then
+      if not layer._failed[e.effect] and in_scope(e.scope, sample.group, sample.channel) then
         sample.color = rgb
         local call_ok, out = pcall(e.effect.fn, sample, ctx)
         if call_ok and is_rgb(out) then
@@ -196,7 +262,7 @@ function M.layer(matched, base, ctx)
     end
     local acc = nil
     for _, e in ipairs(list) do
-      if not layer._failed[e.effect] then
+      if not layer._failed[e.effect] and in_scope(e.scope, nil, channel) then
         local call_ok, out = pcall(e.effect.fn, sample, ctx)
         if call_ok and (out == nil or is_rgb(out)) then
           if out ~= nil then
@@ -231,9 +297,10 @@ function M.layer(matched, base, ctx)
   ---what frees an effect from its target: the target decides which cells are
   ---touched and which channel is written, never which effects are allowed.
   ---
-  ---Nil where there is nothing under the cell and the chain had nothing to say
-  ---about it: filling a transparent pane with the black that stood in for its
-  ---absent colour would be inventing a background.
+  ---Nil where the chain gave back what it was given. Painting a cell with
+  ---exactly what is already under it costs an extmark and changes nothing, and
+  ---on a transparent pane it would fill the hole with the black that only ever
+  ---stood in for the absent colour.
   ---@return IrisRgb|nil
   function layer.recolor_at(_, row, col, channel)
     if #effects == 0 then
@@ -242,7 +309,7 @@ function M.layer(matched, base, ctx)
     channel = channel or 'bg'
     local under = surface_of(channel)
     local out = run_chain(under.color, spatial_sample(row, col, channel, under))
-    if under.transparent and out.r == NOTHING.r and out.g == NOTHING.g and out.b == NOTHING.b then
+    if out.r == under.color.r and out.g == under.color.g and out.b == under.color.b then
       return nil
     end
     return out

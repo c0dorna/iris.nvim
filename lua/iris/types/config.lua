@@ -1,7 +1,16 @@
 ---@class IrisBinding The single config primitive.
+---
+---`channels`, `groups` and `except` narrow what the effects reach. Without
+---them a recolor effect transforms every channel of every group, which is why
+---a rainbow on the text also cycles the visual selection and the matched
+---bracket. An entry ending in `*` matches by prefix, so `@*` is every
+---treesitter capture.
 ---@field when string|boolean|table|fun(state: IrisTargetState): boolean
----@field target string Adapter name
+---@field target string Adapter name, or `group:<key>` for a named set
 ---@field effects IrisEffect[]
+---@field channels? ('fg'|'bg'|'sp')[] Which channels to transform; all of them by default
+---@field groups? string[] Only these highlight groups
+---@field except? string[] Never these highlight groups
 ---@field priority? number Overrides declaration order; default 0
 ---@field disabled? boolean Set by iris when a broken effect disables its binding
 
