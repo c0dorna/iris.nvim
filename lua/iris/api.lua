@@ -55,6 +55,25 @@ local function contain_effect_failures(layer, matched)
   end
 end
 
+---Bindings added at runtime through `apply`, for trying an effect out without
+---editing a config file. They are ordinary bindings living in a separate list,
+---so they resolve, compose, and clear through exactly the same path; nothing
+---about them is a special case except that `setup` and `reset` drop them.
+---@type IrisBinding[]
+M.transient = {}
+
+---Config bindings followed by transient ones. Transient bindings come last so
+---their recolor effects apply last, which is what reads as "on top" when you
+---are trying something out over an existing binding.
+---@return IrisBinding[]
+local function all_bindings()
+  if #M.transient == 0 then
+    return config.options.bindings or {}
+  end
+  local out = vim.list_extend({}, config.options.bindings or {})
+  return vim.list_extend(out, M.transient)
+end
+
 ---Whether every effect in a binding is expressible on its target. Reports once
 ---per binding and disables it, rather than letting the adapter fail per frame.
 ---@param binding IrisBinding
@@ -85,7 +104,7 @@ function M.refresh()
   local animating = false
 
   for _, base_target in ipairs(state.window_targets()) do
-    local matched = enabled and resolve.resolve(config.options.bindings, state.target_state(base_target)) or {}
+    local matched = enabled and resolve.resolve(all_bindings(), state.target_state(base_target)) or {}
 
     -- With only one adapter, binding.target could be ignored. Now a
     -- binding is realized by the adapter it names, and any kind that stops
@@ -151,7 +170,7 @@ end
 local function wire()
   local group = vim.api.nvim_create_augroup('iris', { clear = true })
   local subscribed = {}
-  for _, list in ipairs({ events.base, events.for_bindings(config.options.bindings) }) do
+  for _, list in ipairs({ events.base, events.for_bindings(all_bindings()) }) do
     for _, event in ipairs(list) do
       subscribed[event] = true
     end
@@ -178,6 +197,9 @@ end
 ---@return IrisConfig
 function M.setup(options)
   config.setup(options)
+  -- `setup` replaces the configuration wholesale, so leaving ad-hoc bindings
+  -- behind would make a fresh setup silently inherit them.
+  M.transient = {}
   wire()
   M.refresh()
   return config.options
@@ -190,6 +212,77 @@ function M.extend(options)
   wire()
   M.refresh()
   return config.options
+end
+
+---Applies a binding right now, without editing a config file. Takes the same
+---shape as a config binding, so what you try here is what you paste there:
+---
+---```lua
+---iris.apply({ target = 'window', effects = { fx.rainbow() } })
+---iris.apply('cursor', { fx.rainbow({ period = 800 }) })  -- terser, same thing
+---```
+---
+---Defaults `when` to `'always'`, since the point is to see it immediately. Pass
+---`when` explicitly for anything else. Clear with `reset`.
+---@param spec IrisBinding|string A binding, or a target kind when using the two-argument form
+---@param effects? IrisEffect[] Effects, when the first argument is a target kind
+---@return IrisBinding|nil binding The binding that was added, or nil when rejected
+function M.apply(spec, effects)
+  if type(spec) == 'string' then
+    spec = { target = spec, effects = effects }
+  end
+
+  if type(spec) ~= 'table' or type(spec.target) ~= 'string' then
+    error_module.throw(error_module.new(const.code.INVALID_TARGET, 'apply: needs a target kind, e.g. `window`'))
+    return nil
+  end
+  if type(spec.effects) ~= 'table' or #spec.effects == 0 then
+    error_module.throw(error_module.new(const.code.INVALID_EFFECT, 'apply: needs a non-empty list of effects'))
+    return nil
+  end
+  local adapter_ok = pcall(adapters.get, spec.target)
+  if not adapter_ok then
+    error_module.throw(
+      error_module.new(
+        const.code.INVALID_TARGET,
+        ('apply: unknown target `%s`; known targets are %s'):format(spec.target, table.concat(adapters.kinds(), ', '))
+      )
+    )
+    return nil
+  end
+
+  local binding = {
+    when = spec.when == nil and 'always' or spec.when,
+    target = spec.target,
+    effects = spec.effects,
+    priority = spec.priority,
+  }
+  M.transient[#M.transient + 1] = binding
+
+  -- Rewired rather than only refreshed: a transient binding can introduce a
+  -- condition or target whose events nothing else subscribed.
+  wire()
+  M.refresh()
+  return binding
+end
+
+---The bindings currently added through `apply`, in application order.
+---A function rather than the table itself, because `reset` replaces the list
+---and a re-exported table would go stale on the first reset.
+---@return IrisBinding[]
+function M.applied()
+  return M.transient
+end
+
+---Drops every binding added through `apply` and repaints. The configured
+---bindings are untouched.
+---@return number dropped How many transient bindings were removed
+function M.reset()
+  local dropped = #M.transient
+  M.transient = {}
+  wire()
+  M.refresh()
+  return dropped
 end
 
 function M.enable()
@@ -221,7 +314,7 @@ function M.inspect(target)
       end
     end
   end
-  local matched = resolve.resolve(config.options.bindings, state.target_state(target))
+  local matched = resolve.resolve(all_bindings(), state.target_state(target))
   local layer = compose.layer(matched, base_lookup, { time = 0, phase = 0, target = target })
   return {
     target = target,
@@ -249,7 +342,7 @@ function M.chrome_layer()
 
   local target = vim.tbl_extend('force', vim.deepcopy(base_target), { kind = 'chrome' })
   local matched = {}
-  for _, binding in ipairs(resolve.resolve(config.options.bindings, state.target_state(target))) do
+  for _, binding in ipairs(resolve.resolve(all_bindings(), state.target_state(target))) do
     if (binding.target or 'window') == 'chrome' then
       matched[#matched + 1] = binding
     end

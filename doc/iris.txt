@@ -209,6 +209,21 @@ condition is opaque, so it subscribes the superset.
                         Arrows adjust, <CR> accepts and prints the config line
                         to paste, <Esc> restores the original value.
 
+:Iris apply {target} {effect}[={value}] ...                     *iris-apply-cmd*
+                        Apply effects to a target immediately, without touching
+                        the configuration. {value} is the effect's most
+                        interesting parameter: `factor` for brightness and
+                        saturation, `shift` for temperature, `period` for
+                        rainbow, solar and oceanic, `density` for galaxy.
+                        Omitting it gives a deliberately visible default.
+                        Target and effect names complete with <Tab>. >
+                            :Iris apply window brightness=0.4
+                            :Iris apply window brightness=0.5 saturation=0.5
+                            :Iris apply cursor rainbow=800
+<
+:Iris reset             Drop every binding added with `:Iris apply`. The
+                        configured bindings are untouched.
+
 ==============================================================================
 8. API                                                               *iris-api*
 
@@ -231,6 +246,27 @@ iris.refresh()          Recompute every target. Idempotent by construction, and
                                                               *iris.inspect()*
 iris.inspect({target})  Matched bindings, cache key and resolved colours.
                         Defaults to the current window.
+
+                                                                *iris.apply()*
+iris.apply({spec})      Apply a binding immediately, in the same shape a config
+                        binding takes, so what you try is what you paste. Also
+                        accepts a terse two-argument form. >lua
+                            iris.apply({ target = 'window', effects = { fx.rainbow() } })
+                            iris.apply('cursor', { fx.rainbow({ period = 800 }) })
+<
+                        Defaults `when` to `always`, since the point is to see
+                        it now. Applied bindings compose with the configured
+                        ones rather than replacing them, and their recolor
+                        effects apply last. Returns the binding, or nil when
+                        the target or effects were rejected.
+
+                                                              *iris.applied()*
+iris.applied()          The bindings currently applied that way, in order.
+
+                                                                *iris.reset()*
+iris.reset()            Drop every applied binding and repaint. Returns how
+                        many were dropped. `iris.setup()` also drops them, so a
+                        fresh setup never inherits ad-hoc state.
 
                                                          *iris.chrome_layer()*
 iris.chrome_layer()     A layer built from the matching `chrome` bindings, for

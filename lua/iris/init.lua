@@ -28,6 +28,15 @@ M.refresh = api.refresh
 ---Matched bindings and resolved colours for a target.
 M.inspect = api.inspect
 
+---Applies a binding right now, in the same shape a config binding takes.
+M.apply = api.apply
+
+---The bindings currently added through `apply`.
+M.applied = api.applied
+
+---Drops every binding added through `apply`.
+M.reset = api.reset
+
 ---A layer built from the matching chrome bindings, for statusline integrations.
 M.chrome_layer = api.chrome_layer
 

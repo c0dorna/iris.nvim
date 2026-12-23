@@ -188,6 +188,43 @@ in use. Declare no `mode:` condition and `ModeChanged` is never subscribed.
 | `:Iris refresh` | Recompute every target |
 | `:Iris inspect` | Matched bindings and resolved colours for the current window |
 | `:Iris tune <effect>` | Adjust a parameter live, then print the config line to paste |
+| `:Iris apply <target> <effect>[=value] ...` | Apply effects to a target right now |
+| `:Iris reset` | Drop everything applied that way |
+
+### Trying effects out
+
+`:Iris apply` runs a binding immediately without touching your config, which is
+the fastest way to see what an effect actually looks like:
+
+```vim
+:Iris apply window brightness=0.4
+:Iris apply window brightness=0.5 saturation=0.5
+:Iris apply cursor rainbow=800
+:Iris apply void oceanic
+:Iris reset
+```
+
+The value is each effect's most interesting parameter (`factor` for
+`brightness` and `saturation`, `shift` for `temperature`, `period` for
+`rainbow`, `solar` and `oceanic`, `density` for `galaxy`), and omitting it
+gives a deliberately visible default. Target and effect names complete with
+`<Tab>`.
+
+The Lua form takes exactly the shape a config binding takes, so what you try is
+what you paste:
+
+```lua
+local iris, fx = require('iris'), require('iris.fx')
+
+iris.apply({ target = 'window', effects = { fx.rainbow({ period = 1200 }) } })
+iris.apply('cursor', { fx.rainbow() })   -- terser, same thing
+iris.applied()                            -- what is currently applied
+iris.reset()                              -- drop it all
+```
+
+Applied bindings default to `when = 'always'`, compose with your configured
+ones rather than replacing them, and are dropped by `iris.reset()` or the next
+`iris.setup()`.
 
 `:Iris tune` is not a nicety. Choosing a dim strength by computing hex tables
 and guessing is what motivated this plugin, and every effect with a numeric
@@ -226,6 +263,9 @@ iris.extend(opts)     -- merge into config, rewire, repaint
 iris.enable() / iris.disable() / iris.toggle()
 iris.refresh()        -- recompute all targets; idempotent, startup-safe
 iris.inspect(target?) -- matched bindings and resolved colours
+iris.apply(spec)      -- apply a binding now; also apply(target, effects)
+iris.applied()        -- bindings currently applied that way
+iris.reset()          -- drop them
 iris.chrome_layer()   -- layer for statusline integrations, or nil
 iris.when             -- all_of, any_of, not_
 ```

@@ -1,6 +1,7 @@
 :Iris	iris.txt	/*:Iris*
 iris-about	iris.txt	/*iris-about*
 iris-api	iris.txt	/*iris-api*
+iris-apply-cmd	iris.txt	/*iris-apply-cmd*
 iris-bindings	iris.txt	/*iris-bindings*
 iris-commands	iris.txt	/*iris-commands*
 iris-conditions	iris.txt	/*iris-conditions*
@@ -11,6 +12,8 @@ iris-effects	iris.txt	/*iris-effects*
 iris-integrations	iris.txt	/*iris-integrations*
 iris-introduction	iris.txt	/*iris-introduction*
 iris-targets	iris.txt	/*iris-targets*
+iris.applied()	iris.txt	/*iris.applied()*
+iris.apply()	iris.txt	/*iris.apply()*
 iris.chrome_layer()	iris.txt	/*iris.chrome_layer()*
 iris.disable()	iris.txt	/*iris.disable()*
 iris.enable()	iris.txt	/*iris.enable()*
@@ -25,6 +28,7 @@ iris.fx.solar()	iris.txt	/*iris.fx.solar()*
 iris.fx.temperature()	iris.txt	/*iris.fx.temperature()*
 iris.inspect()	iris.txt	/*iris.inspect()*
 iris.refresh()	iris.txt	/*iris.refresh()*
+iris.reset()	iris.txt	/*iris.reset()*
 iris.setup()	iris.txt	/*iris.setup()*
 iris.toggle()	iris.txt	/*iris.toggle()*
 iris.txt	iris.txt	/*iris.txt*
