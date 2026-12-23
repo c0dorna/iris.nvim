@@ -1,0 +1,190 @@
+local M = {}
+
+local ok, error_module = pcall(require, 'iris.error')
+if not ok then
+  return vim.api.nvim_err_writeln(require('iris.const.error').import)
+end
+
+local config = require('iris.config')
+local const = require('iris.const.error')
+local events = require('iris.const.events')
+local resolve = require('iris.engine.resolve')
+local compose = require('iris.engine.compose')
+local adapters = require('iris.adapters')
+local state = require('iris.state')
+
+---Targets that already reported an adapter failure this session, so a broken
+---adapter complains once instead of on every event.
+---@type table<string, boolean>
+local reported_targets = {}
+
+---Coalesces bursts of events into one refresh per event-loop tick.
+local refresh_scheduled = false
+
+---@param target IrisTarget
+---@return string
+local function target_id(target)
+  return target.kind .. ':' .. target.win
+end
+
+---Base-definition lookup for compose. Deep-copies out of the shared snapshot:
+---for_group writes channels in place, and the snapshot must stay pristine.
+---@param name string
+---@return table|nil
+local function base_lookup(name)
+  local def = state.hl_snapshot()[name]
+  return def and vim.deepcopy(def) or nil
+end
+
+---Disables bindings whose effects failed inside compose and reports each once.
+---@param layer IrisLayer
+---@param matched IrisBinding[]
+local function contain_effect_failures(layer, matched)
+  for _, failure in ipairs(layer.errors) do
+    local binding = matched[failure.binding]
+    if binding and not binding.disabled then
+      binding.disabled = true
+      error_module.throw(
+        error_module.new(
+          const.code.INVALID_EFFECT,
+          'effect `' .. failure.effect .. '` failed (' .. failure.message .. '); its binding is disabled'
+        )
+      )
+    end
+  end
+end
+
+---Recomputes every target from current state. Idempotent by construction:
+---matching converges and adapters repaint the same namespaces. Reads only
+---`config.options`, which is live from require time, so this is safe at any
+---point in startup, before or without `setup()`.
+function M.refresh()
+  local enabled = config.options.enabled ~= false
+  for _, target in ipairs(state.window_targets()) do
+    local adapter_ok, adapter_or_err = pcall(adapters.get, target.kind)
+    if adapter_ok then
+      local matched = enabled and resolve.resolve(config.options.bindings, state.target_state(target)) or {}
+      local paint_ok, err = pcall(function()
+        if #matched == 0 then
+          adapter_or_err.clear(target)
+        else
+          local layer = compose.layer(matched, base_lookup, { time = 0, phase = 0, target = target })
+          adapter_or_err.realize(target, layer)
+          contain_effect_failures(layer, matched)
+        end
+      end)
+      if not paint_ok and not reported_targets[target_id(target)] then
+        reported_targets[target_id(target)] = true
+        error_module.throw(
+          error_module.new(
+            const.code.ADAPTER_FAILED,
+            'adapter `' .. target.kind .. '` failed on ' .. target_id(target) .. ': ' .. tostring(err)
+          )
+        )
+      end
+    end
+  end
+end
+
+local function schedule_refresh()
+  if refresh_scheduled then
+    return
+  end
+  refresh_scheduled = true
+  vim.schedule(function()
+    refresh_scheduled = false
+    M.refresh()
+  end)
+end
+
+---(Re)creates the iris augroup from the conditions currently in use. The
+---event set is derived, so a config with no mode: condition never subscribes
+---ModeChanged.
+local function wire()
+  local group = vim.api.nvim_create_augroup('iris', { clear = true })
+  local subscribed = {}
+  for _, list in ipairs({ events.base, events.for_bindings(config.options.bindings) }) do
+    for _, event in ipairs(list) do
+      subscribed[event] = true
+    end
+  end
+
+  for event in pairs(subscribed) do
+    vim.api.nvim_create_autocmd(event, {
+      group = group,
+      callback = function()
+        if event == 'FocusGained' then
+          state.editor_focused = true
+        elseif event == 'FocusLost' then
+          state.editor_focused = false
+        elseif event == 'ColorScheme' then
+          state.bump_generation()
+        end
+        schedule_refresh()
+      end,
+    })
+  end
+end
+
+---@param options IrisConfig|nil
+---@return IrisConfig
+function M.setup(options)
+  config.setup(options)
+  wire()
+  M.refresh()
+  return config.options
+end
+
+---@param options IrisConfig|nil
+---@return IrisConfig
+function M.extend(options)
+  config.extend(options)
+  wire()
+  M.refresh()
+  return config.options
+end
+
+function M.enable()
+  config.options.enabled = true
+  M.refresh()
+end
+
+function M.disable()
+  config.options.enabled = false
+  M.refresh()
+end
+
+function M.toggle()
+  local flip = config.options.enabled ~= false and M.disable or M.enable
+  flip()
+end
+
+---Matched bindings and resolved colours for a target, defaulting to the
+---current window's.
+---@param target IrisTarget|nil
+---@return table
+function M.inspect(target)
+  if target == nil then
+    local current = vim.api.nvim_get_current_win()
+    for _, t in ipairs(state.window_targets()) do
+      if t.win == current then
+        target = t
+        break
+      end
+    end
+  end
+  local matched = resolve.resolve(config.options.bindings, state.target_state(target))
+  local layer = compose.layer(matched, base_lookup, { time = 0, phase = 0, target = target })
+  return {
+    target = target,
+    matched = matched,
+    key = layer.key,
+    samples = { Normal = layer:for_group('Normal'), Comment = layer:for_group('Comment') },
+  }
+end
+
+---Condition combinators, re-exported so user configs never require engine
+---modules directly.
+M.when = { all_of = resolve.all_of, any_of = resolve.any_of, not_ = resolve.not_ }
+
+return M

@@ -1,0 +1,100 @@
+local M = {}
+
+local ok, _ = pcall(require, 'iris.error')
+if not ok then
+  return vim.api.nvim_err_writeln(require('iris.const.error').import)
+end
+
+---Floors into the valid channel range. Floor, not round: the approved decision
+---table (#ffffff * 0.5 = #7f7f7f) was measured with floor semantics.
+---@param v number
+---@return integer
+function M.clamp(v)
+  return math.max(0, math.min(255, math.floor(v)))
+end
+
+---@param n number Colour as `nvim_get_hl` returns it
+---@return IrisRgb
+function M.num_to_rgb(n)
+  return { r = math.floor(n / 65536) % 256, g = math.floor(n / 256) % 256, b = n % 256 }
+end
+
+---@param rgb IrisRgb
+---@return number
+function M.rgb_to_num(rgb)
+  return rgb.r * 65536 + rgb.g * 256 + rgb.b
+end
+
+---@param hex string `#rrggbb`
+---@return IrisRgb
+function M.hex_to_rgb(hex)
+  return { r = tonumber(hex:sub(2, 3), 16), g = tonumber(hex:sub(4, 5), 16), b = tonumber(hex:sub(6, 7), 16) }
+end
+
+---@param rgb IrisRgb
+---@return string hex `#rrggbb`, lowercase
+function M.rgb_to_hex(rgb)
+  return string.format('#%02x%02x%02x', rgb.r, rgb.g, rgb.b)
+end
+
+---Multiplicative scaling. The founding requirement: dims proportionally and
+---never collapses dark colours or backgrounds to black.
+---@param rgb IrisRgb
+---@param factor number
+---@return IrisRgb
+function M.scale(rgb, factor)
+  return { r = M.clamp(rgb.r * factor), g = M.clamp(rgb.g * factor), b = M.clamp(rgb.b * factor) }
+end
+
+---Rec. 601 luma.
+---@param rgb IrisRgb
+---@return number
+function M.luma(rgb)
+  return 0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b
+end
+
+---@param a IrisRgb
+---@param b IrisRgb
+---@param t number 0 gives `a`, 1 gives `b`
+---@return IrisRgb
+function M.mix(a, b, t)
+  return { r = M.clamp(a.r + (b.r - a.r) * t), g = M.clamp(a.g + (b.g - a.g) * t), b = M.clamp(a.b + (b.b - a.b) * t) }
+end
+
+---Multiplicative saturation: pulls each channel toward the luma grey.
+---`factor` 0 is greyscale, 1 is identity, above 1 oversaturates.
+---@param rgb IrisRgb
+---@param factor number
+---@return IrisRgb
+function M.saturate(rgb, factor)
+  local grey = M.luma(rgb)
+  return {
+    r = M.clamp(grey + (rgb.r - grey) * factor),
+    g = M.clamp(grey + (rgb.g - grey) * factor),
+    b = M.clamp(grey + (rgb.b - grey) * factor),
+  }
+end
+
+---Warm/cool shift, still multiplicative per channel.
+---@param rgb IrisRgb
+---@param shift number -1 (cool) .. 1 (warm)
+---@return IrisRgb
+function M.temperature(rgb, shift)
+  return { r = M.clamp(rgb.r * (1 + 0.25 * shift)), g = rgb.g, b = M.clamp(rgb.b * (1 - 0.25 * shift)) }
+end
+
+---Snaps each channel to `round(k ^ (1/3))` levels so at most `k` distinct
+---colours exist. Idempotent: level centers map back to themselves.
+---@param rgb IrisRgb
+---@param k number Total colour budget, default 64
+---@return IrisRgb
+function M.quantize(rgb, k)
+  local levels = math.max(2, math.floor(k ^ (1 / 3) + 0.5))
+  local step = 255 / (levels - 1)
+  local function snap(v)
+    return M.clamp(math.floor(v / step + 0.5) * step)
+  end
+  return { r = snap(rgb.r), g = snap(rgb.g), b = snap(rgb.b) }
+end
+
+return M
