@@ -42,7 +42,8 @@ end
 ---@param matched IrisBinding[]
 local function contain_effect_failures(layer, matched)
   for _, failure in ipairs(layer.errors) do
-    local binding = matched[failure.binding]
+    local piece = matched[failure.binding]
+    local binding = piece and (piece.origin or piece)
     if binding and not binding.disabled then
       binding.disabled = true
       error_module.throw(
@@ -84,15 +85,24 @@ local function revive_bindings()
   end
 end
 
----Whether every effect in a binding is expressible on its target. Reports once
----per binding and disables it, rather than letting the adapter fail per frame.
+---Targets whose output lives in a buffer rather than in a window. Extmarks
+---belong to the buffer, so these are painted once per buffer however many
+---panes show it.
+local BY_BUFFER = { background = true, cells = true, void = true }
+
+---Splits a binding across the adapters that will realize its effects, so an
+---effect is never refused for the target it was written against when some
+---adapter can express it. Each piece keeps a reference to the binding it came
+---from, so disabling one disables the original rather than a copy.
 ---@param binding IrisBinding
 ---@param kind string
----@return boolean
-local function usable(binding, kind)
+---@param into table<string, IrisBinding[]>
+---@return boolean ok False when an effect has nowhere at all to go
+local function route_into(binding, kind, into)
+  local split = {}
   for _, effect in ipairs(binding.effects) do
-    local accepts_ok, accepted = pcall(adapters.accepts, kind, effect.kind)
-    if not accepts_ok or not accepted then
+    local route_ok, route = pcall(adapters.route, kind, effect.kind)
+    if not route_ok or route == nil then
       error_module.throw(
         error_module.new(
           const.code.INVALID_EFFECT,
@@ -101,6 +111,13 @@ local function usable(binding, kind)
       )
       return false
     end
+    split[route] = split[route] or {}
+    table.insert(split[route], effect)
+  end
+
+  for route, effects in pairs(split) do
+    into[route] = into[route] or {}
+    table.insert(into[route], { when = binding.when, target = route, effects = effects, origin = binding })
   end
   return true
 end
@@ -112,49 +129,87 @@ end
 function M.refresh()
   local enabled = config.options.enabled ~= false
   local animating = false
+  local current = vim.api.nvim_get_current_win()
+
+  ---Paints or unpaints one adapter for one target, containing any failure to
+  ---that target and reporting it once rather than every frame.
+  ---@param kind string
+  ---@param target IrisTarget
+  ---@param bindings IrisBinding[]|nil
+  local function realize(kind, target, bindings)
+    local adapter_ok, adapter_or_err = pcall(adapters.get, kind)
+    if not adapter_ok then
+      return
+    end
+    local paint_ok, err = pcall(function()
+      if bindings == nil then
+        adapter_or_err.clear(target)
+      else
+        local layer = compose.layer(bindings, base_lookup, { time = scheduler.now(), phase = 0, target = target })
+        adapter_or_err.realize(target, layer)
+        animating = animating or layer.animated
+        contain_effect_failures(layer, bindings)
+      end
+    end)
+    if not paint_ok and not reported_targets[target_id(target)] then
+      reported_targets[target_id(target)] = true
+      error_module.throw(
+        error_module.new(
+          const.code.ADAPTER_FAILED,
+          'adapter `' .. kind .. '` failed on ' .. target_id(target) .. ': ' .. tostring(err)
+        )
+      )
+    end
+  end
+
+  -- One entry per buffer for the buffer-scoped adapters, decided before
+  -- anything is painted. Two panes on one buffer share their extmarks, so
+  -- letting each pane paint in turn meant the last one to be visited silently
+  -- decided what the other showed.
+  local per_buffer = {}
 
   for _, base_target in ipairs(state.window_targets()) do
     local matched = enabled and resolve.resolve(all_bindings(), state.target_state(base_target)) or {}
 
-    -- With only one adapter, binding.target could be ignored. Now a
-    -- binding is realized by the adapter it names, and any kind that stops
-    -- matching gets cleared, so removing a binding removes its paint.
+    -- A binding is realized by whichever adapter can express each of its
+    -- effects, and any kind that stops matching gets cleared, so removing a
+    -- binding removes its paint.
     local by_kind = {}
     for _, binding in ipairs(matched) do
-      local kind = binding.target or 'window'
-      if not usable(binding, kind) then
+      if not route_into(binding, binding.target or 'window', by_kind) then
         binding.disabled = true
-      else
-        by_kind[kind] = by_kind[kind] or {}
-        table.insert(by_kind[kind], binding)
       end
     end
 
     for _, kind in ipairs(adapters.kinds()) do
-      local target = vim.tbl_extend('force', vim.deepcopy(base_target), { kind = kind })
-      local bindings = by_kind[kind]
-      local adapter_ok, adapter_or_err = pcall(adapters.get, kind)
-      if adapter_ok then
-        local paint_ok, err = pcall(function()
-          if bindings == nil then
-            adapter_or_err.clear(target)
-          else
-            local layer = compose.layer(bindings, base_lookup, { time = scheduler.now(), phase = 0, target = target })
-            adapter_or_err.realize(target, layer)
-            animating = animating or layer.animated
-            contain_effect_failures(layer, bindings)
-          end
-        end)
-        if not paint_ok and not reported_targets[target_id(target)] then
-          reported_targets[target_id(target)] = true
-          error_module.throw(
-            error_module.new(
-              const.code.ADAPTER_FAILED,
-              'adapter `' .. kind .. '` failed on ' .. target_id(target) .. ': ' .. tostring(err)
-            )
-          )
+      if BY_BUFFER[kind] then
+        -- The pane with something to paint wins, then the focused one, so the
+        -- choice is never down to window order. The region painted is still
+        -- every pane's together, so whichever wins, none of them shows a seam.
+        local slot = per_buffer[kind] or {}
+        per_buffer[kind] = slot
+        local held = slot[base_target.buf]
+        local claim = (by_kind[kind] ~= nil and 2 or 0) + (base_target.win == current and 1 or 0)
+        if held == nil or claim > held.claim then
+          slot[base_target.buf] = {
+            claim = claim,
+            target = vim.tbl_extend(
+              'force',
+              vim.deepcopy(base_target),
+              { kind = kind, viewport = base_target.coverage or base_target.viewport }
+            ),
+            bindings = by_kind[kind],
+          }
         end
+      else
+        realize(kind, vim.tbl_extend('force', vim.deepcopy(base_target), { kind = kind }), by_kind[kind])
       end
+    end
+  end
+
+  for kind, buffers in pairs(per_buffer) do
+    for _, entry in pairs(buffers) do
+      realize(kind, entry.target, entry.bindings)
     end
   end
   -- Idempotent by design, so calling it every refresh is the intended usage:

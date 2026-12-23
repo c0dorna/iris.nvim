@@ -7,6 +7,27 @@ end
 
 local color = require('iris.color')
 
+---The buffer lines a region covers. A region built from real windows carries
+---the list, since the lines a window shows are not simply the range between
+---its first and its last: a closed fold can hide any number of lines inside
+---that range, and painting is per visible line. A synthetic region, such as
+---the single row a statusline is, gets the range instead, bounded by its
+---height so no caller can ask for more work than it has room to show.
+---@param viewport IrisViewport
+---@return number[]
+function M.rows(viewport)
+  if viewport.lines ~= nil then
+    return viewport.lines
+  end
+  local top = viewport.topline or 1
+  local bot = math.min(viewport.botline or math.huge, top + math.max(1, viewport.height or 1) - 1)
+  local rows = {}
+  for row = top, bot do
+    rows[#rows + 1] = row
+  end
+  return rows
+end
+
 ---Collapses a layer's spatial output over a region into a K-bounded palette
 ---plus per-cell palette indices. A layer with nothing to say for a query
 ---produces empty tables and costs one nil check per cell.
@@ -23,10 +44,8 @@ local color = require('iris.color')
 ---@return { colors: IrisRgb[], cells: table<number, table<number, number>> }
 function M.palette(layer, viewport, k, query, channel)
   query = query or 'at'
-  local top = viewport.topline or 1
-  local bot = viewport.botline or (top + (viewport.height or 1) - 1)
   local colors, index_of, cells = {}, {}, {}
-  for row = top, bot do
+  for _, row in ipairs(M.rows(viewport)) do
     for col = 1, viewport.width do
       local rgb = layer[query](layer, row, col, channel)
       if rgb ~= nil then

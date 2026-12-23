@@ -41,6 +41,27 @@ function M.accepts(kind, effect_kind)
   return caps.spatial == true
 end
 
+---Where a target sends the effects it has no way of expressing itself.
+---`window` recolours highlight groups and owns no cells, so anything
+---position-driven bound to it paints the pane it names rather than being
+---turned away. A target with no entry here refuses what it cannot express.
+---@type table<string, string>
+local FALLBACK = { window = 'background' }
+
+---Which adapter actually realizes an effect of this kind bound to this target.
+---Nil when nothing can: `cursor` is one cell the editor draws itself, so a
+---field has nowhere to go.
+---@param kind string Target kind as the binding declares it
+---@param effect_kind 'recolor'|'field'|'point'
+---@return string|nil
+function M.route(kind, effect_kind)
+  if M.accepts(kind, effect_kind) then
+    return kind
+  end
+  local to = FALLBACK[kind]
+  return to ~= nil and M.accepts(to, effect_kind) and to or nil
+end
+
 ---Hands every adapter that owns global state a chance to give it back.
 ---Called on reset and disable: `clear` only unpaints one target, while the
 ---groups adapters publish into the global namespace outlive any single target.

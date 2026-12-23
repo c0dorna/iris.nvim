@@ -26,6 +26,23 @@ M.spatial_events = { 'WinScrolled', 'WinResized', 'TextChanged', 'TextChangedI' 
 ---@type table<string, boolean>
 M.spatial_targets = { background = true, cells = true, void = true }
 
+---Whether a binding paints by position, whatever target it names. A field or
+---point effect bound to `window` is realized on the pane it names, so it needs
+---to hear about scrolling just as one bound to `background` does.
+---@param binding IrisBinding
+---@return boolean
+local function is_spatial(binding)
+  if M.spatial_targets[binding.target] then
+    return true
+  end
+  for _, effect in ipairs(binding.effects or {}) do
+    if effect.kind == 'field' or effect.kind == 'point' then
+      return true
+    end
+  end
+  return false
+end
+
 ---Events a target kind needs regardless of its condition. The cursor is the
 ---interesting case: `target = 'cursor'` is almost always mode-sensitive, so the
 ---target alone is reason enough to want ModeChanged.
@@ -64,7 +81,7 @@ function M.for_bindings(bindings)
   local set = {}
   for _, b in ipairs(bindings or {}) do
     collect(b.when, set)
-    if M.spatial_targets[b.target] then
+    if is_spatial(b) then
       for _, e in ipairs(M.spatial_events) do
         set[e] = true
       end

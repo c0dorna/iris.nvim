@@ -130,7 +130,7 @@ describe('iris reset', function()
   -- A structurally impossible binding is a different case: reviving it every
   -- reset only to re-disable it on the same frame is correct, not a loop.
   it('re-disables a binding the target can never express', function()
-    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { fx.oceanic() } } } })
+    iris.setup({ bindings = { { when = 'always', target = 'cursor', effects = { fx.oceanic() } } } })
     iris.refresh()
     iris.reset()
     assert.is_true(require('iris.config').options.bindings[1].disabled)

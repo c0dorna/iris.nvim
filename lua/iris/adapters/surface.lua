@@ -55,79 +55,81 @@ function M.paint(target, layer, spec)
   end
 
   local last_line = vim.api.nvim_buf_line_count(target.buf)
-  for line_nr = region.topline, math.min(region.botline, last_line) do
-    local text = vim.api.nvim_buf_get_lines(target.buf, line_nr - 1, line_nr, false)[1] or ''
-    local text_width = math.min(#text, region.width)
-    local point_row, field_row, flat_row = points.cells[line_nr], field.cells[line_nr], flat.cells[line_nr]
+  for _, line_nr in ipairs(quantize.rows(region)) do
+    if line_nr <= last_line then
+      local text = vim.api.nvim_buf_get_lines(target.buf, line_nr - 1, line_nr, false)[1] or ''
+      local text_width = math.min(#text, region.width)
+      local point_row, field_row, flat_row = points.cells[line_nr], field.cells[line_nr], flat.cells[line_nr]
 
-    ---A point is its own light source and takes the cell; a field is the
-    ---surface behind it; a recolor is the surface itself, showing wherever
-    ---neither of the others reached.
-    ---@param col number
-    ---@return string|nil
-    local function group_at(col)
-      local pi = point_row and point_row[col]
-      if pi ~= nil then
-        return group_for('P', pi, points.colors[pi], spec.point_channel)
+      ---A point is its own light source and takes the cell; a field is the
+      ---surface behind it; a recolor is the surface itself, showing wherever
+      ---neither of the others reached.
+      ---@param col number
+      ---@return string|nil
+      local function group_at(col)
+        local pi = point_row and point_row[col]
+        if pi ~= nil then
+          return group_for('P', pi, points.colors[pi], spec.point_channel)
+        end
+        local fi = field_row and field_row[col]
+        if fi ~= nil then
+          return group_for('F', fi, field.colors[fi], 'bg')
+        end
+        local ri = flat_row and flat_row[col]
+        return ri ~= nil and group_for('R', ri, flat.colors[ri], 'bg') or nil
       end
-      local fi = field_row and field_row[col]
-      if fi ~= nil then
-        return group_for('F', fi, field.colors[fi], 'bg')
-      end
-      local ri = flat_row and flat_row[col]
-      return ri ~= nil and group_for('R', ri, flat.colors[ri], 'bg') or nil
-    end
 
-    -- Over the text: a real highlight on the characters, so the surface shows
-    -- through as their background and syntax colour stays on top.
-    if spec.over_text then
-      local run, start = nil, 1
-      local function flush(stop)
-        if run ~= nil and stop > start then
-          vim.api.nvim_buf_set_extmark(target.buf, spec.ns, line_nr - 1, start - 1, {
-            end_col = stop - 1,
-            hl_group = run,
+      -- Over the text: a real highlight on the characters, so the surface shows
+      -- through as their background and syntax colour stays on top.
+      if spec.over_text then
+        local run, start = nil, 1
+        local function flush(stop)
+          if run ~= nil and stop > start then
+            vim.api.nvim_buf_set_extmark(target.buf, spec.ns, line_nr - 1, start - 1, {
+              end_col = stop - 1,
+              hl_group = run,
+              strict = false,
+            })
+          end
+        end
+        for col = 1, text_width do
+          local group = group_at(col)
+          if group ~= run then
+            flush(col)
+            run, start = group, col
+          end
+        end
+        flush(text_width + 1)
+      end
+
+      -- Past the text there is nothing to highlight, so the surface has to be
+      -- inserted as virtual text instead.
+      if spec.past_text and text_width < region.width then
+        local run, start, len = nil, text_width + 1, 0
+        local chunks = {}
+        local function flush()
+          if run ~= nil and len > 0 then
+            chunks[#chunks + 1] = { start, { { string.rep(' ', len), run } } }
+          end
+        end
+        for col = text_width + 1, region.width do
+          local group = group_at(col)
+          if group ~= run then
+            flush()
+            run, start, len = group, col, 0
+          end
+          if group ~= nil then
+            len = len + 1
+          end
+        end
+        flush()
+        for _, chunk in ipairs(chunks) do
+          vim.api.nvim_buf_set_extmark(target.buf, spec.ns, line_nr - 1, 0, {
+            virt_text = chunk[2],
+            virt_text_win_col = chunk[1] - 1,
             strict = false,
           })
         end
-      end
-      for col = 1, text_width do
-        local group = group_at(col)
-        if group ~= run then
-          flush(col)
-          run, start = group, col
-        end
-      end
-      flush(text_width + 1)
-    end
-
-    -- Past the text there is nothing to highlight, so the surface has to be
-    -- inserted as virtual text instead.
-    if spec.past_text and text_width < region.width then
-      local run, start, len = nil, text_width + 1, 0
-      local chunks = {}
-      local function flush()
-        if run ~= nil and len > 0 then
-          chunks[#chunks + 1] = { start, { { string.rep(' ', len), run } } }
-        end
-      end
-      for col = text_width + 1, region.width do
-        local group = group_at(col)
-        if group ~= run then
-          flush()
-          run, start, len = group, col, 0
-        end
-        if group ~= nil then
-          len = len + 1
-        end
-      end
-      flush()
-      for _, chunk in ipairs(chunks) do
-        vim.api.nvim_buf_set_extmark(target.buf, spec.ns, line_nr - 1, 0, {
-          virt_text = chunk[2],
-          virt_text_win_col = chunk[1] - 1,
-          strict = false,
-        })
       end
     end
   end
