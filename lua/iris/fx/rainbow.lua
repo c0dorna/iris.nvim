@@ -12,6 +12,9 @@ local const = require('iris.const.error')
 ---it works under any colorscheme: a dark comment stays dark and only the hue
 ---travels. Greys have no hue and come out unchanged.
 ---Time is injected through `ctx`, never read from a clock here.
+---`strength` is how much of the wheel one cycle covers: 1 travels the whole
+---wheel each second at `speed = 1`, and 0.5 takes two cycles to come back
+---around. Every value rotates continuously; none of them snaps.
 ---@param opts? { speed?: number, strength?: number, min_saturation?: number }
 ---@return IrisEffect
 function M.new(opts)
@@ -49,7 +52,11 @@ function M.new(opts)
         hsl.s = min_saturation
         hsl.l = math.max(0.25, math.min(0.75, hsl.l))
       end
-      hsl.h = hsl.h + strength * 360 * (ctx.time / 1000 * speed % 1)
+      -- The rotation is unbounded and wraps in the conversion, so it is
+      -- continuous for every strength. Sweeping a fraction of the wheel and
+      -- starting over, which is what this used to do, snapped back by that
+      -- fraction once a cycle for any strength below 1.
+      hsl.h = hsl.h + strength * 360 * (ctx.time / 1000 * speed)
       return color.hsl_to_rgb(hsl)
     end,
   }
