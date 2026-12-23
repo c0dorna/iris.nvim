@@ -13,11 +13,13 @@ local constructors = {
   brightness = require('iris.fx.brightness').new,
   saturation = require('iris.fx.saturation').new,
   temperature = require('iris.fx.temperature').new,
+  rainbow = require('iris.fx.rainbow').new,
 }
 
 M.brightness = constructors.brightness
 M.saturation = constructors.saturation
 M.temperature = constructors.temperature
+M.rainbow = constructors.rainbow
 
 ---@param name string
 ---@return (fun(param: number): IrisEffect)|nil
@@ -38,7 +40,14 @@ function M.custom(spec)
   then
     error(error_module.new(const.code.INVALID_EFFECT, 'custom: spec needs kind (recolor|field|point), name, fn'))
   end
-  return { kind = spec.kind, name = spec.name, params = spec.params or {}, meta = spec.meta, fn = spec.fn }
+  return {
+    kind = spec.kind,
+    name = spec.name,
+    animated = spec.animated,
+    params = spec.params or {},
+    meta = spec.meta,
+    fn = spec.fn,
+  }
 end
 
 return M

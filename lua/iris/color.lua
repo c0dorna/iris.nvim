@@ -97,4 +97,54 @@ function M.quantize(rgb, k)
   return { r = snap(rgb.r), g = snap(rgb.g), b = snap(rgb.b) }
 end
 
+---@class IrisHsl
+---@field h number Hue in degrees, 0..360
+---@field s number Saturation, 0..1
+---@field l number Lightness, 0..1
+
+---@param rgb IrisRgb
+---@return IrisHsl
+function M.rgb_to_hsl(rgb)
+  local r, g, b = rgb.r / 255, rgb.g / 255, rgb.b / 255
+  local max, min = math.max(r, g, b), math.min(r, g, b)
+  local l = (max + min) / 2
+  if max == min then
+    return { h = 0, s = 0, l = l }
+  end
+  local d = max - min
+  local h
+  if max == r then
+    h = (g - b) / d % 6
+  elseif max == g then
+    h = (b - r) / d + 2
+  else
+    h = (r - g) / d + 4
+  end
+  return { h = h * 60, s = d / (1 - math.abs(2 * l - 1)), l = l }
+end
+
+---@param hsl IrisHsl
+---@return IrisRgb
+function M.hsl_to_rgb(hsl)
+  local c = (1 - math.abs(2 * hsl.l - 1)) * hsl.s
+  local h = (hsl.h % 360) / 60
+  local x = c * (1 - math.abs(h % 2 - 1))
+  local m = hsl.l - c / 2
+  local r, g, b
+  if h < 1 then
+    r, g, b = c, x, 0
+  elseif h < 2 then
+    r, g, b = x, c, 0
+  elseif h < 3 then
+    r, g, b = 0, c, x
+  elseif h < 4 then
+    r, g, b = 0, x, c
+  elseif h < 5 then
+    r, g, b = x, 0, c
+  else
+    r, g, b = c, 0, x
+  end
+  return { r = M.clamp((r + m) * 255 + 0.5), g = M.clamp((g + m) * 255 + 0.5), b = M.clamp((b + m) * 255 + 0.5) }
+end
+
 return M

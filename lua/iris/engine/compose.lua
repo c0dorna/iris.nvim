@@ -34,19 +34,21 @@ end
 ---@param ctx IrisCtx
 ---@return IrisLayer
 function M.layer(matched, base, ctx)
-  local effects = {}
+  local effects, animated = {}, false
   for bi, binding in ipairs(matched) do
     for _, effect in ipairs(binding.effects) do
       if effect.kind == 'recolor' then
         effects[#effects + 1] = { binding = bi, effect = effect }
+        animated = animated or effect.animated == true
       end
     end
   end
 
   ---@class IrisLayer
   ---@field key string Cache key derived from the effect specs
+  ---@field animated boolean Whether any composed effect varies with `ctx.time`
   ---@field errors { binding: number, effect: string, message: string }[]
-  local layer = { key = cache_key(effects), errors = {}, _cache = {}, _failed = {} }
+  local layer = { key = cache_key(effects), animated = animated, errors = {}, _cache = {}, _failed = {} }
 
   ---Runs the chain over one channel value. Failures are contained: a broken
   ---effect is recorded once and skipped, never thrown mid-paint.

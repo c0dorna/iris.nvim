@@ -19,14 +19,9 @@ function M.capabilities()
   return { recolor = true, spatial = false }
 end
 
+---@param ns number
 ---@param layer IrisLayer
----@return number ns
-local function ensure_namespace(layer)
-  local key = layer.key .. ':' .. state.generation
-  if painted[key] then
-    return painted[key]
-  end
-  local ns = vim.api.nvim_create_namespace('iris:' .. key)
+local function paint(ns, layer)
   for name, def in pairs(state.hl_snapshot()) do
     if def.link ~= nil then
       vim.api.nvim_set_hl(ns, name, { link = def.link })
@@ -37,7 +32,23 @@ local function ensure_namespace(layer)
       end
     end
   end
-  painted[key] = ns
+end
+
+---An animated layer keeps a stable key on purpose: the window stays pointed at
+---one namespace and iris repaints that namespace's groups every frame. Keying
+---by time instead would allocate a namespace per frame and leak thousands.
+---@param layer IrisLayer
+---@return number ns
+local function ensure_namespace(layer)
+  local key = layer.key .. ':' .. state.generation
+  local ns = painted[key]
+  if ns == nil then
+    ns = vim.api.nvim_create_namespace('iris:' .. key)
+    painted[key] = ns
+    paint(ns, layer)
+  elseif layer.animated then
+    paint(ns, layer)
+  end
   return ns
 end
 

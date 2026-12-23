@@ -27,6 +27,7 @@
 ---as a cache key.
 ---@field kind 'recolor'|'field'|'point'
 ---@field name string
+---@field animated? boolean Whether output varies with `ctx.time`; drives the scheduler
 ---@field params table<string, number>
 ---@field meta? table<string, IrisEffectMeta> Per-param tuning metadata
 ---@field fn fun(sample: IrisSample, ctx: IrisCtx): IrisRgb|nil

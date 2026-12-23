@@ -13,6 +13,32 @@ describe('iris.api', function()
 
   after_each(function()
     iris.disable()
+    require('iris.scheduler').stop()
+  end)
+
+  it('runs no timer for the static default binding', function()
+    iris.setup({})
+    iris.refresh()
+    assert.is_false(require('iris.scheduler').running())
+  end)
+
+  it('starts and stops the timer with an animated binding', function()
+    local fx = require('iris.fx')
+    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { fx.rainbow() } } } })
+    iris.refresh()
+    assert.is_true(require('iris.scheduler').running())
+
+    iris.setup({})
+    iris.refresh()
+    assert.is_false(require('iris.scheduler').running())
+  end)
+
+  it('stops the timer on disable', function()
+    local fx = require('iris.fx')
+    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { fx.rainbow() } } } })
+    iris.refresh()
+    iris.disable()
+    assert.is_false(require('iris.scheduler').running())
   end)
 
   it('refresh is safe before setup was ever called', function()
