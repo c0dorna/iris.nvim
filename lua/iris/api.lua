@@ -231,6 +231,36 @@ function M.inspect(target)
   }
 end
 
+---A chrome layer built from whatever chrome bindings currently match, for the
+---statusline integrations, whose colours are not highlight groups and so cannot
+---go through the adapter path. Nil when nothing targets chrome or iris is off,
+---so an integration knows to leave the palette alone rather than transform it
+---by an identity it has to guess at.
+---@return IrisLayer|nil
+function M.chrome_layer()
+  if config.options.enabled == false then
+    return nil
+  end
+
+  local base_target = state.window_targets()[1]
+  if base_target == nil then
+    return nil
+  end
+
+  local target = vim.tbl_extend('force', vim.deepcopy(base_target), { kind = 'chrome' })
+  local matched = {}
+  for _, binding in ipairs(resolve.resolve(config.options.bindings, state.target_state(target))) do
+    if (binding.target or 'window') == 'chrome' then
+      matched[#matched + 1] = binding
+    end
+  end
+  if #matched == 0 then
+    return nil
+  end
+
+  return compose.layer(matched, base_lookup, { time = scheduler.now(), phase = 0, target = target })
+end
+
 ---Condition combinators, re-exported so user configs never require engine
 ---modules directly.
 M.when = { all_of = resolve.all_of, any_of = resolve.any_of, not_ = resolve.not_ }

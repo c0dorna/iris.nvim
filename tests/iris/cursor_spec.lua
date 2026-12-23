@@ -1,0 +1,101 @@
+local adapters = require('iris.adapters')
+local compose = require('iris.engine.compose')
+local state = require('iris.state')
+local fx = require('iris.fx')
+
+local function cursor_target()
+  local target = state.window_targets()[1]
+  target.kind = 'cursor'
+  return target
+end
+
+local function layer_of(effects, target, time)
+  return compose.layer({ { when = 'always', target = 'cursor', effects = effects } }, function(name)
+    local snapshot = state.hl_snapshot()
+    return snapshot[name] and vim.deepcopy(snapshot[name]) or nil
+  end, { time = time or 0, phase = 0, target = target })
+end
+
+describe('iris.adapters.cursor', function()
+  local saved_guicursor
+
+  before_each(function()
+    vim.cmd('only')
+    saved_guicursor = vim.o.guicursor
+    vim.api.nvim_set_hl(0, 'Cursor', { fg = 0x000000, bg = 0xffffff })
+    state.bump_generation()
+  end)
+
+  after_each(function()
+    adapters.get('cursor').clear(cursor_target())
+    vim.o.guicursor = saved_guicursor
+  end)
+
+  it('is recolor-only, since a cursor has no position to vary across', function()
+    assert.same({ recolor = true, spatial = false }, adapters.get('cursor').capabilities())
+    assert.is_true(adapters.accepts('cursor', 'recolor'))
+    assert.is_false(adapters.accepts('cursor', 'field'))
+  end)
+
+  it('defines IrisCursor from the transformed Cursor group', function()
+    local target = cursor_target()
+    adapters.get('cursor').realize(target, layer_of({ fx.brightness(0.5) }, target))
+
+    local hl = vim.api.nvim_get_hl(0, { name = 'IrisCursor', link = false })
+    assert.equals(0x7f7f7f, hl.bg)
+  end)
+
+  it('points guicursor at IrisCursor', function()
+    local target = cursor_target()
+    adapters.get('cursor').realize(target, layer_of({ fx.brightness(0.5) }, target))
+    assert.is_truthy(vim.o.guicursor:find('IrisCursor', 1, true))
+  end)
+
+  it('restores guicursor on clear', function()
+    local target = cursor_target()
+    local adapter = adapters.get('cursor')
+    local before = vim.o.guicursor
+    adapter.realize(target, layer_of({ fx.brightness(0.5) }, target))
+    adapter.clear(target)
+    assert.equals(before, vim.o.guicursor)
+  end)
+
+  it('is idempotent, never compounding the transform', function()
+    local target = cursor_target()
+    local adapter = adapters.get('cursor')
+    adapter.realize(target, layer_of({ fx.brightness(0.5) }, target))
+    local once = vim.api.nvim_get_hl(0, { name = 'IrisCursor', link = false }).bg
+    adapter.realize(target, layer_of({ fx.brightness(0.5) }, target))
+    assert.equals(once, vim.api.nvim_get_hl(0, { name = 'IrisCursor', link = false }).bg)
+  end)
+
+  it('animates from injected time without touching a clock', function()
+    local target = cursor_target()
+    local adapter = adapters.get('cursor')
+    vim.api.nvim_set_hl(0, 'Cursor', { bg = 0x3366cc })
+    state.bump_generation()
+
+    adapter.realize(target, layer_of({ fx.rainbow({ period = 1000 }) }, target, 0))
+    local first = vim.api.nvim_get_hl(0, { name = 'IrisCursor', link = false }).bg
+    adapter.realize(target, layer_of({ fx.rainbow({ period = 1000 }) }, target, 500))
+    assert.is_true(vim.api.nvim_get_hl(0, { name = 'IrisCursor', link = false }).bg ~= first)
+  end)
+
+  it('preserves the shapes and blink timings the user configured', function()
+    local target = cursor_target()
+    vim.o.guicursor = 'n-v-c:block,i-ci-ve:ver25,r-cr-o:hor20,a:blinkwait700-blinkoff400-blinkon250'
+    adapters.get('cursor').realize(target, layer_of({ fx.brightness(0.5) }, target))
+
+    assert.is_truthy(vim.o.guicursor:find('block', 1, true))
+    assert.is_truthy(vim.o.guicursor:find('ver25', 1, true))
+    assert.is_truthy(vim.o.guicursor:find('hor20', 1, true))
+    assert.is_truthy(vim.o.guicursor:find('blinkwait700', 1, true))
+    assert.is_truthy(vim.o.guicursor:find('blinkon250', 1, true))
+  end)
+
+  it('subscribes ModeChanged from the target alone', function()
+    local events = require('iris.const.events')
+    local evs = events.for_bindings({ { when = 'always', target = 'cursor', effects = {} } })
+    assert.is_true(vim.tbl_contains(evs, 'ModeChanged'))
+  end)
+end)

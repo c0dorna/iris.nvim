@@ -109,6 +109,18 @@ function M.layer(matched, base, ctx)
     return def
   end
 
+  ---Runs an arbitrary colour through the recolor chain, for consumers whose
+  ---colours are not highlight groups: statusline palettes, and any adapter that
+  ---owns its own pristine base rather than reading the shared snapshot.
+  ---Called as `layer:transform_color(rgb, group, channel)`.
+  ---@param rgb IrisRgb
+  ---@param group string Name reported to effects through `sample.group`
+  ---@param channel 'fg'|'bg'|'sp'
+  ---@return IrisRgb
+  function layer.transform_color(_, rgb, group, channel)
+    return run_chain(rgb, group, channel)
+  end
+
   ---Blends one position-driven effect list into a single colour. Field and
   ---point effects each produce colour independently, so they blend rather than
   ---chain: the first contributor seeds the accumulator and the rest composite
