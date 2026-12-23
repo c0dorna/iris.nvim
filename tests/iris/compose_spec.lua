@@ -163,6 +163,50 @@ describe('iris.engine.compose', function()
     assert.is_true(require('iris.color').luma(rgb) > 100)
   end)
 
+  -- A recolor effect is position-blind by contract, so running the chain once
+  -- for a whole pane rather than once per cell is both correct and the
+  -- difference between a comfortable frame and a tight one.
+  it('runs a position-blind recolor chain once for a whole spatial target', function()
+    local calls = 0
+    local counted = fx.custom({
+      kind = 'recolor',
+      name = 'counted',
+      fn = function(sample)
+        calls = calls + 1
+        return { r = sample.color.r, g = sample.color.g, b = 200 }
+      end,
+    })
+    local layer = compose.layer({ binding({ counted }) }, base, spatial_ctx())
+    for row = 1, 6 do
+      for col = 1, 6 do
+        layer:recolor_at(row, col)
+      end
+    end
+    assert.equals(1, calls)
+  end)
+
+  -- One that does read position says so, and then it is asked about each cell.
+  it('runs a positional recolor chain per cell when it says it reads position', function()
+    local seen = {}
+    local positional = fx.custom({
+      kind = 'recolor',
+      name = 'positional',
+      positional = true,
+      fn = function(sample)
+        seen[sample.row .. ',' .. sample.col] = true
+        return { r = sample.col, g = sample.row, b = 200 }
+      end,
+    })
+    local layer = compose.layer({ binding({ positional }) }, base, spatial_ctx())
+    for row = 1, 4 do
+      for col = 1, 4 do
+        layer:recolor_at(row, col)
+      end
+    end
+    assert.equals(16, vim.tbl_count(seen))
+    assert.is_not.same(layer:recolor_at(1, 1), layer:recolor_at(4, 4))
+  end)
+
   -- Transparency stands in as black so an effect has something to work with.
   -- A chain that gives the black back unchanged has said nothing, and filling
   -- the cell with it would invent a background.

@@ -36,6 +36,10 @@
 ---@field kind 'recolor'|'field'|'point'
 ---@field name string
 ---@field animated? boolean Whether output varies with `ctx.time`; drives the scheduler
+---A `recolor` effect that reads `row` or `col` must set `positional`. Without
+---it the chain is run once for a whole spatial target rather than once per
+---cell, which is right for every position-blind one and wrong for this.
+---@field positional? boolean
 ---@field blend? 'over'|'multiply'|'screen'|'add' How a field or point effect composites; default `over`
 ---@field alpha? number Blend strength 0..1 for a field or point effect; default 1
 ---@field params table<string, number>

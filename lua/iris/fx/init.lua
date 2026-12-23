@@ -96,6 +96,10 @@ function M.custom(spec)
     kind = spec.kind,
     name = spec.name,
     animated = spec.animated,
+    -- A recolor effect that reads row or col has to say so: without it the
+    -- engine runs the chain once for a whole pane, which is right for every
+    -- position-blind one and wrong for this.
+    positional = spec.positional,
     blend = spec.blend,
     alpha = spec.alpha,
     params = spec.params or {},

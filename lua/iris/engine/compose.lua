@@ -106,10 +106,15 @@ end
 ---@return IrisLayer
 function M.layer(matched, base, ctx)
   local effects, fields, points, animated = {}, {}, {}, false
+  -- A recolor effect is position-blind by contract, so on a spatial target the
+  -- whole chain gives the same answer for every cell and is run once. A custom
+  -- effect that does read position says so, and then it is run per cell.
+  local positional = false
   for bi, binding in ipairs(matched) do
     local scope = scope_of(binding)
     for _, effect in ipairs(binding.effects) do
       local entry = { binding = bi, effect = effect, scope = scope }
+      positional = positional or (effect.kind == 'recolor' and effect.positional == true)
       if effect.kind == 'recolor' then
         effects[#effects + 1] = entry
       elseif effect.kind == 'field' then
@@ -136,6 +141,7 @@ function M.layer(matched, base, ctx)
     _cache = {},
     _failed = {},
     _surface = {},
+    _flat = {},
   }
 
   ---@param e { binding: number, effect: IrisEffect }
@@ -207,6 +213,27 @@ function M.layer(matched, base, ctx)
     return rgb
   end
 
+  ---What the recolor chain makes of the surface under a cell. Memoized per
+  ---channel unless some effect reads position, which turns a chain over every
+  ---cell of a pane into a chain over one.
+  ---@param channel 'fg'|'bg'
+  ---@param row number
+  ---@param col number
+  ---@return IrisRgb
+  local function recolored(channel, row, col)
+    local under = surface_of(channel)
+    if #effects == 0 then
+      return under.color
+    end
+    if positional then
+      return run_chain(under.color, spatial_sample(row, col, channel, under))
+    end
+    if layer._flat[channel] == nil then
+      layer._flat[channel] = run_chain(under.color, spatial_sample(row, col, channel, under))
+    end
+    return layer._flat[channel]
+  end
+
   ---@param name string
   ---@return table|nil def `nvim_set_hl`-ready, or nil for unknown groups
   function layer:for_group(name)
@@ -257,9 +284,7 @@ function M.layer(matched, base, ctx)
     -- Recolor effects transform what is under the cell, and field and point
     -- effects then blend onto the result. Composing them the other way round
     -- would throw the recolor away wherever a field painted.
-    if #effects > 0 then
-      sample.color = run_chain(under.color, sample)
-    end
+    sample.color = recolored(channel, row, col)
     local acc = nil
     for _, e in ipairs(list) do
       if not layer._failed[e.effect] and in_scope(e.scope, nil, channel) then
@@ -308,7 +333,7 @@ function M.layer(matched, base, ctx)
     end
     channel = channel or 'bg'
     local under = surface_of(channel)
-    local out = run_chain(under.color, spatial_sample(row, col, channel, under))
+    local out = recolored(channel, row, col)
     if out.r == under.color.r and out.g == under.color.g and out.b == under.color.b then
       return nil
     end
