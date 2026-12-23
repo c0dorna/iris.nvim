@@ -95,6 +95,70 @@ describe('iris.engine.compose', function()
     assert.is_true(compose.layer({ binding({ fx.rainbow() }) }, base, ctx).animated)
   end)
 
+  local function spatial_target()
+    return { kind = 'cells', win = 0, buf = 0, viewport = { topline = 1, botline = 24, width = 80, height = 24 } }
+  end
+
+  local function spatial_ctx()
+    return { time = 0, phase = 0, target = spatial_target() }
+  end
+
+  it('has no spatial output without field or point effects', function()
+    local layer = compose.layer({ binding({ fx.brightness(0.5) }) }, base, ctx)
+    assert.is_false(layer.spatial)
+    assert.is_nil(layer:at(1, 1))
+    assert.is_nil(layer:point_at(1, 1))
+  end)
+
+  it('answers at() from field effects and varies by position', function()
+    local layer = compose.layer({ binding({ fx.oceanic() }) }, base, spatial_ctx())
+    assert.is_true(layer.spatial)
+    local a, b = layer:at(1, 1), layer:at(20, 60)
+    assert.is_table(a)
+    assert.is_true(a.r ~= b.r or a.g ~= b.g or a.b ~= b.b)
+    assert.is_nil(layer:point_at(1, 1))
+  end)
+
+  it('blends two field effects rather than chaining them', function()
+    local solo = compose.layer({ binding({ fx.oceanic() }) }, base, spatial_ctx()):at(10, 10)
+    local blended =
+      compose.layer({ binding({ fx.oceanic(), fx.solar({ blend = 'screen' }) }) }, base, spatial_ctx()):at(10, 10)
+    assert.is_true(blended.r >= solo.r and blended.g >= solo.g)
+  end)
+
+  it('answers point_at sparsely, leaving most cells nil', function()
+    local layer = compose.layer({ binding({ fx.galaxy({ density = 0.05 }) }) }, base, spatial_ctx())
+    local painted = 0
+    for row = 1, 24 do
+      for col = 1, 80 do
+        if layer:point_at(row, col) ~= nil then
+          painted = painted + 1
+        end
+      end
+    end
+    assert.is_true(painted > 0 and painted < 80 * 24 * 0.2)
+    assert.is_nil(layer:at(1, 1))
+  end)
+
+  it('contains a throwing field effect once instead of per cell', function()
+    local boom = {
+      kind = 'field',
+      name = 'boomfield',
+      params = {},
+      blend = 'over',
+      alpha = 1,
+      fn = function()
+        error('kaput')
+      end,
+    }
+    local layer = compose.layer({ binding({ boom }) }, base, spatial_ctx())
+    layer:at(1, 1)
+    layer:at(2, 2)
+    layer:at(3, 3)
+    assert.equals(1, #layer.errors)
+    assert.equals('boomfield', layer.errors[1].effect)
+  end)
+
   it('memoizes per group', function()
     local calls = 0
     local counting = {

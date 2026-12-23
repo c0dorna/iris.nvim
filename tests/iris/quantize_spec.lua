@@ -27,6 +27,21 @@ describe('iris.engine.quantize', function()
     assert.same(out.colors[out.cells[1][1]], require('iris.color').quantize({ r = 40, g = 40, b = 0 }, 8))
   end)
 
+  it('reads the point query when asked for it', function()
+    local layer = {
+      at = function()
+        return nil
+      end,
+      point_at = function(_, row)
+        return row == 1 and { r = 90, g = 90, b = 90 } or nil
+      end,
+    }
+    assert.same({}, quantize.palette(layer, viewport, 64).cells)
+    local points = quantize.palette(layer, viewport, 64, 'point_at')
+    assert.is_table(points.cells[1])
+    assert.is_nil(points.cells[2])
+  end)
+
   it('skips nil cells, keeping transparency', function()
     local layer = {
       at = function(_, row)

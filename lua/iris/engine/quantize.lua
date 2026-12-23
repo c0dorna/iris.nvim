@@ -13,12 +13,14 @@ local color = require('iris.color')
 ---@param layer IrisLayer
 ---@param viewport IrisViewport
 ---@param k number
+---@param query? 'at'|'point_at' Which spatial query to read; defaults to `at`
 ---@return { colors: IrisRgb[], cells: table<number, table<number, number>> }
-function M.palette(layer, viewport, k)
+function M.palette(layer, viewport, k, query)
+  query = query or 'at'
   local colors, index_of, cells = {}, {}, {}
   for row = 1, viewport.height do
     for col = 1, viewport.width do
-      local rgb = layer:at(row, col)
+      local rgb = layer[query](layer, row, col)
       if rgb ~= nil then
         local q = color.quantize(rgb, k)
         local key = color.rgb_to_num(q)

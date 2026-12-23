@@ -14,12 +14,18 @@ local constructors = {
   saturation = require('iris.fx.saturation').new,
   temperature = require('iris.fx.temperature').new,
   rainbow = require('iris.fx.rainbow').new,
+  solar = require('iris.fx.solar').new,
+  oceanic = require('iris.fx.oceanic').new,
+  galaxy = require('iris.fx.galaxy').new,
 }
 
 M.brightness = constructors.brightness
 M.saturation = constructors.saturation
 M.temperature = constructors.temperature
 M.rainbow = constructors.rainbow
+M.solar = constructors.solar
+M.oceanic = constructors.oceanic
+M.galaxy = constructors.galaxy
 
 ---@param name string
 ---@return (fun(param: number): IrisEffect)|nil

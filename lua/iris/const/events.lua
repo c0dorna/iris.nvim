@@ -17,6 +17,15 @@ M.condition_events = {
   always = {},
 }
 
+---A spatial layer is a function of the viewport and the buffer text, so those
+---targets need to hear about scrolling, resizing, and edits. A recolor-only
+---config never subscribes any of this.
+---@type string[]
+M.spatial_events = { 'WinScrolled', 'WinResized', 'TextChanged', 'TextChangedI' }
+
+---@type table<string, boolean>
+M.spatial_targets = { cells = true, void = true }
+
 ---@param when any
 ---@param into table<string, boolean>
 local function collect(when, into)
@@ -46,6 +55,11 @@ function M.for_bindings(bindings)
   local set = {}
   for _, b in ipairs(bindings or {}) do
     collect(b.when, set)
+    if M.spatial_targets[b.target] then
+      for _, e in ipairs(M.spatial_events) do
+        set[e] = true
+      end
+    end
   end
   return vim.tbl_keys(set)
 end
