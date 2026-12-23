@@ -237,6 +237,12 @@ is left exactly as it was found. That is what keeps a sparse effect sparse, and
 what stops a quiet field from laying near-black over a transparent pane. iris
 never invents a background.
 
+One consequence is worth knowing before it surprises you: **black has no hue and
+no lightness to scale.** On a pane the terminal shows through, `fx.hue`,
+`fx.brightness` and `fx.toward({ hue = ... })` have nothing to work on and
+correctly paint nothing. Reach for `fx.toward({ lightness = 0.3 })` or
+`fx.toward({ color = '#2a6b3f' })`, which give black somewhere to go.
+
 ### Speed
 
 Every animated effect takes `speed`, in **cycles per second**. `1` is one full
