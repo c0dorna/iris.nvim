@@ -8,7 +8,7 @@ vim.g.loaded_iris = true
 local function apply(tail)
   local parsed, err = require('iris.parse').command(tail)
   if parsed == nil then
-    return vim.api.nvim_err_writeln('Iris: ' .. err)
+    return vim.api.nvim_echo({ { 'Iris: ' .. err, 'ErrorMsg' } }, true, {})
   end
   if require('iris').apply(parsed) ~= nil then
     vim.api.nvim_echo(

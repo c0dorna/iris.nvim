@@ -2,7 +2,7 @@ local M = {}
 
 local ok, _ = pcall(require, 'iris.error')
 if not ok then
-  return vim.api.nvim_err_writeln(require('iris.const.error').import)
+  return vim.api.nvim_echo({ { require('iris.const.error').import, 'ErrorMsg' } }, true, {})
 end
 
 ---Floors into the valid channel range. Floor, not round: the approved decision
