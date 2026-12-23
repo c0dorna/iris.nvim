@@ -39,7 +39,7 @@ Neovim 0.10 or newer. No runtime dependencies.
 With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
-{ 'paulo-granthon/iris.nvim', opts = {} }
+{ 'c0dorna/iris.nvim', opts = {} }
 ```
 
 **iris ships no bindings.** Installing it changes nothing until you ask for
