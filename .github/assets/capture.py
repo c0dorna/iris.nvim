@@ -341,8 +341,9 @@ def gif(frames, path):
     return os.path.getsize(path)
 
 
-# Every scene runs exactly what the README's snippet beside it shows, so the picture cannot drift
-# from the code: change one and the other stops matching.
+# A scene runs exactly what the README's snippet beside it shows, so a published picture cannot
+# drift from the code: change one and the other stops matching. Scenes with no snippet in the README
+# yet are kept here because they are what the next examples are being shaped from.
 SCENES = {
     # 1: every group in the window rotating through the wheel together
     'rainbow': {'setup': "vim.cmd('Iris window rainbow(speed=0.42)')"},
