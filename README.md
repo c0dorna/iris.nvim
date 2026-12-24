@@ -8,6 +8,124 @@ different arguments.
 The name: the aperture that controls light, and the Greek goddess of the
 rainbow. Both halves of the plugin.
 
+## Examples
+
+Six things iris does, each with the exact line that produced the recording.
+Every clip is a real Neovim session: the frames come from Neovim's own render
+output, so what you see is what it drew.
+
+<details>
+<summary><b>A rainbow through every group in the pane</b></summary>
+
+![window rainbow](.github/assets/rainbow.gif)
+
+```vim
+:Iris window rainbow(speed=0.42)
+```
+
+One recolor chain applied to the `window` target, so every highlight group the
+pane resolves rotates together and keeps its relationships: comments stay
+dimmer than keywords, the statusline stays darker than the text. The rotation
+is unbounded rather than wrapped, so there is no seam where the cycle restarts.
+
+</details>
+
+<details>
+<summary><b>A wave field behind the text</b></summary>
+
+![background oceanic](.github/assets/oceanic.gif)
+
+```vim
+:Iris background oceanic(speed=0.3, frequency=2.4, intensity=0.7)
+```
+
+`oceanic` is a field: it computes a coverage per cell and mixes from whatever
+is underneath, rather than painting a colour over it. In the troughs it
+contributes nothing and says so, so the calm parts keep the theme's own
+background instead of being washed near-black. `frequency` is crests per 100
+columns, so the swell keeps its size whatever shape the window is.
+
+</details>
+
+<details>
+<summary><b>Stars in the space past the end of each line</b></summary>
+
+![void galaxy](.github/assets/galaxy.gif)
+
+```vim
+:Iris void galaxy(density=0.12, speed=0.7)
+```
+
+`void` is every cell no character occupies. `galaxy` is a point effect: it
+picks positions at random, fades each one up from whatever was there, fades it
+back down, and lets it die before another is drawn somewhere else. `density`
+is how many burn at once, not which cells are eligible; every position is a
+candidate on every cycle.
+
+</details>
+
+<details>
+<summary><b>The same stars, landing on the characters instead</b></summary>
+
+![cells galaxy](.github/assets/cells.gif)
+
+```vim
+:Iris cells galaxy(density=0.1, speed=0.8)
+```
+
+Identical effect, different target. `cells` is every cell a character occupies,
+and it writes the foreground rather than the background. A target decides which
+cells are touched and which channel is written; it never decides which effects
+are allowed.
+
+</details>
+
+<details>
+<summary><b>Foregrounds only, and a named set of groups</b></summary>
+
+![scoped rainbow](.github/assets/scope.gif)
+
+```lua
+local iris, fx = require('iris'), require('iris.fx')
+
+iris.apply({ target = 'window', channels = { 'fg' },
+  effects = { fx.rainbow({ speed = 0.5, min_saturation = 0.65 }) } })
+iris.apply({ target = 'group:chrome',
+  effects = { fx.rainbow({ speed = 0.5, min_saturation = 0.65 }) } })
+```
+
+`channels = { 'fg' }` leaves every background exactly as the theme left it, so
+a transparent pane stays transparent while the text cycles. The second binding
+targets `group:chrome`, a named set covering the statusline, tabline and
+winbar, which is why those move with the text rather than against it.
+`min_saturation` is what lets grey text take a hue at all: a grey has no hue to
+rotate, so without it the greys would sit still.
+
+</details>
+
+<details>
+<summary><b>An effect that only exists in insert mode</b></summary>
+
+![insert mode condition](.github/assets/condition.gif)
+
+```lua
+local fx = require('iris.fx')
+
+require('iris').setup({
+  bindings = {
+    { target = 'window', when = 'mode:i',
+      effects = { fx.toward({ color = '#2a6b3f', amount = 0.45 }) } },
+  },
+})
+```
+
+A condition decides when a binding is live. `toward` pulls every colour a
+fraction of the way to one target colour, which tints the whole pane without
+flattening it. Nothing animates here, so no timer runs: the repaint happens on
+the mode change and then stops.
+
+</details>
+
 ## Why it exists
 
 The immediate need was proportional dimming of unfocused windows that survives
