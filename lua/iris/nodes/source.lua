@@ -138,7 +138,10 @@ node.register({
     wrap = { types = { 'number' }, default = 0 },
   },
   outputs = { out = 'number' },
-  animated = true,
+  -- A clock at zero is a constant, and a wiring built on one needs no timer.
+  animated = function(args)
+    return (args.speed == nil and 1 or args.speed) ~= 0
+  end,
   eval = function(_, ctx, inputs)
     local t = ctx.time * inputs.speed
     -- `wrap = 0` leaves the clock unbounded, which is what a hue rotation

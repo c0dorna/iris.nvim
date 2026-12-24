@@ -1,5 +1,6 @@
 local compose = require('iris.engine.compose')
 local fx = require('iris.fx')
+local support = dofile(vim.fn.getcwd() .. '/tests/support.lua')
 
 local ctx = { time = 0, phase = 0, target = nil }
 
@@ -20,42 +21,42 @@ end
 
 describe('iris.engine.compose', function()
   it('transforms fg without inventing a bg', function()
-    local layer = compose.layer({ binding({ fx.brightness(0.5) }) }, base, ctx)
+    local layer = compose.layer({ binding({ support.scale(0.5) }) }, base, ctx)
     local def = layer:for_group('Normal')
     assert.equals(0x7f7f7f, def.fg)
     assert.is_nil(def.bg)
   end)
 
   it('transforms bg when present and preserves flags', function()
-    local layer = compose.layer({ binding({ fx.brightness(0.5) }) }, base, ctx)
+    local layer = compose.layer({ binding({ support.scale(0.5) }) }, base, ctx)
     assert.equals(0x191919, layer:for_group('ColorColumn').bg)
     assert.is_true(layer:for_group('Comment').italic)
   end)
 
   it('passes links through untouched', function()
-    local layer = compose.layer({ binding({ fx.brightness(0.5) }) }, base, ctx)
+    local layer = compose.layer({ binding({ support.scale(0.5) }) }, base, ctx)
     assert.same({ link = 'Normal' }, layer:for_group('Linked'))
   end)
 
   it('returns nil for unknown groups', function()
-    local layer = compose.layer({ binding({ fx.brightness(0.5) }) }, base, ctx)
+    local layer = compose.layer({ binding({ support.scale(0.5) }) }, base, ctx)
     assert.is_nil(layer:for_group('Nope'))
   end)
 
   it('chains effects in order across bindings', function()
-    local layer = compose.layer({ binding({ fx.brightness(0.5) }), binding({ fx.brightness(0.5) }) }, base, ctx)
+    local layer = compose.layer({ binding({ support.scale(0.5) }), binding({ support.scale(0.5) }) }, base, ctx)
     assert.equals(0x3f3f3f, layer:for_group('Normal').fg)
   end)
 
   it('answers at() with nil without spatial effects', function()
-    local layer = compose.layer({ binding({ fx.brightness(0.5) }) }, base, ctx)
+    local layer = compose.layer({ binding({ support.scale(0.5) }) }, base, ctx)
     assert.is_nil(layer:at(1, 1))
   end)
 
   it('derives a stable cache key from the effect specs', function()
-    local a = compose.layer({ binding({ fx.brightness(0.5) }) }, base, ctx)
-    local b = compose.layer({ binding({ fx.brightness(0.5) }) }, base, ctx)
-    local c = compose.layer({ binding({ fx.brightness(0.6) }) }, base, ctx)
+    local a = compose.layer({ binding({ support.scale(0.5) }) }, base, ctx)
+    local b = compose.layer({ binding({ support.scale(0.5) }) }, base, ctx)
+    local c = compose.layer({ binding({ support.scale(0.6) }) }, base, ctx)
     assert.equals(a.key, b.key)
     assert.is_true(a.key ~= c.key)
   end)
@@ -69,7 +70,7 @@ describe('iris.engine.compose', function()
         error('kaput')
       end,
     }
-    local layer = compose.layer({ binding({ boom, fx.brightness(0.5) }) }, base, ctx)
+    local layer = compose.layer({ binding({ boom, support.scale(0.5) }) }, base, ctx)
     assert.equals(0x7f7f7f, layer:for_group('Normal').fg)
     layer:for_group('Comment')
     assert.equals(1, #layer.errors)
@@ -91,8 +92,8 @@ describe('iris.engine.compose', function()
   end)
 
   it('reports whether the layer animates', function()
-    assert.is_false(compose.layer({ binding({ fx.brightness(0.5) }) }, base, ctx).animated)
-    assert.is_true(compose.layer({ binding({ fx.rainbow() }) }, base, ctx).animated)
+    assert.is_false(compose.layer({ binding({ support.scale(0.5) }) }, base, ctx).animated)
+    assert.is_true(compose.layer({ binding({ support.animated() }) }, base, ctx).animated)
   end)
 
   local function spatial_target()
@@ -104,7 +105,7 @@ describe('iris.engine.compose', function()
   end
 
   it('has no spatial output without field or point effects', function()
-    local layer = compose.layer({ binding({ fx.brightness(0.5) }) }, base, ctx)
+    local layer = compose.layer({ binding({ support.scale(0.5) }) }, base, ctx)
     assert.is_false(layer.spatial)
     assert.is_nil(layer:at(1, 1))
     assert.is_nil(layer:point_at(1, 1))
@@ -127,7 +128,7 @@ describe('iris.engine.compose', function()
   end
 
   it('answers at() from field effects and varies by position', function()
-    local layer = compose.layer({ binding({ fx.oceanic({ intensity = 1 }) }) }, base, spatial_ctx())
+    local layer = compose.layer({ binding({ support.field_effect() }) }, base, spatial_ctx())
     assert.is_true(layer.spatial)
 
     local seen = {}
@@ -144,11 +145,11 @@ describe('iris.engine.compose', function()
   end)
 
   it('blends two field effects rather than chaining them', function()
-    local one = compose.layer({ binding({ fx.oceanic({ intensity = 1 }) }) }, base, spatial_ctx())
+    local one = compose.layer({ binding({ support.field_effect() }) }, base, spatial_ctx())
     local row, col = painted_cell(one)
     local solo = one:at(row, col)
     local blended = compose
-      .layer({ binding({ fx.oceanic({ intensity = 1 }), fx.solar({ blend = 'screen' }) }) }, base, spatial_ctx())
+      .layer({ binding({ support.field_effect(), support.field_effect({ blend = 'screen' }) }) }, base, spatial_ctx())
       :at(row, col)
     assert.is_true(blended.r >= solo.r and blended.g >= solo.g)
   end)
@@ -156,11 +157,11 @@ describe('iris.engine.compose', function()
   -- A recolor effect consumes whatever is already there, so on a spatial
   -- target it transforms the surface instead of being turned away.
   it('answers recolor_at from recolor effects, from what is under the cell', function()
-    local layer = compose.layer({ binding({ fx.toward({ lightness = 0.6, amount = 1 }) }) }, base, spatial_ctx())
+    local layer = compose.layer({ binding({ support.flat_effect() }) }, base, spatial_ctx())
     assert.is_true(layer.recolor)
     local rgb = layer:recolor_at(3, 7)
     assert.is_table(rgb)
-    assert.is_true(require('iris.color').luma(rgb) > 100)
+    assert.is_true(require('iris.color').luma(rgb) < 200)
   end)
 
   -- A recolor effect is position-blind by contract, so running the chain once
@@ -211,13 +212,13 @@ describe('iris.engine.compose', function()
   -- A chain that gives the black back unchanged has said nothing, and filling
   -- the cell with it would invent a background.
   it('declines a cell with nothing under it when the chain changes nothing', function()
-    local layer = compose.layer({ binding({ fx.brightness(0.5) }) }, base, spatial_ctx())
+    local layer = compose.layer({ binding({ support.scale(0.5) }) }, base, spatial_ctx())
     assert.is_true(layer:transparent_surface('bg'))
     assert.is_nil(layer:recolor_at(3, 7))
   end)
 
   it('answers point_at sparsely, leaving most cells nil', function()
-    local layer = compose.layer({ binding({ fx.galaxy({ density = 0.05 }) }) }, base, spatial_ctx())
+    local layer = compose.layer({ binding({ support.point_effect() }) }, base, spatial_ctx())
     local painted = 0
     for row = 1, 24 do
       for col = 1, 80 do

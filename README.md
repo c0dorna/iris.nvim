@@ -122,7 +122,7 @@ require('iris').setup({
   },
 
   bindings = {
-    { when = 'unfocused', target = 'window', effects = { fx.brightness(0.5), fx.saturation(0.5) } },
+    { when = 'unfocused', target = 'window', graph = n.brightness({ factor = 0.5, color = n.saturation({ factor = 0.5 }) }) },
   },
 })
 ```
@@ -141,26 +141,26 @@ plus an optional `priority` to override declaration order, and `channels`,
 local fx = require('iris.fx')
 
 -- Dim what is not focused.
-{ when = 'unfocused', target = 'window', effects = { fx.brightness(0.5) } }
+{ when = 'unfocused', target = 'window', graph = n.brightness({ factor = 0.5 }) }
 
 -- A wave across the whole pane, behind the text and past it.
-{ when = 'always', target = 'background', effects = { fx.oceanic() } }
+{ when = 'always', target = 'background', graph = r.oceanic() }
 
 -- Or only in the empty space past end of line.
-{ when = 'always', target = 'void', effects = { fx.oceanic() } }
+{ when = 'always', target = 'void', graph = r.oceanic() }
 
 -- Stars over the buffer text.
-{ when = 'always', target = 'cells', effects = { fx.galaxy({ density = 0.05 }) } }
+{ when = 'always', target = 'cells', graph = r.galaxy({ density = 0.05 }) }
 
 -- A dimmer statusline.
-{ when = 'always', target = 'chrome', effects = { fx.brightness(0.7) } }
+{ when = 'always', target = 'chrome', graph = n.brightness({ factor = 0.7 }) }
 
 -- A rainbow cursor while inserting. min_saturation matters here: a white
 -- cursor is a grey, and a grey has no hue to rotate.
-{ when = 'mode:i', target = 'cursor', effects = { fx.rainbow({ speed = 1, min_saturation = 0.8 }) } }
+{ when = 'mode:i', target = 'cursor', graph = r.rainbow({ speed = 1, min_saturation = 0.8 }) }
 
 -- Anything airline paints, half as saturated.
-{ when = 'always', target = 'group:airline', effects = { fx.saturation(0.5) } }
+{ when = 'always', target = 'group:airline', graph = n.saturation({ factor = 0.5 }) }
 ```
 
 ### Narrowing what an effect reaches
@@ -171,10 +171,10 @@ says otherwise, which is why an unscoped rainbow also cycles `Visual`,
 
 ```lua
 -- Foregrounds only: backgrounds stay exactly as the theme left them.
-{ when = 'focused', target = 'window', channels = { 'fg' }, effects = { fx.rainbow() } }
+{ when = 'focused', target = 'window', channels = { 'fg' }, graph = r.rainbow() }
 
 -- Only the treesitter captures, and never the cursor.
-{ when = 'always', target = 'window', groups = { '@*' }, except = { 'Cursor' }, effects = { fx.hue(30) } }
+{ when = 'always', target = 'window', groups = { '@*' }, except = { 'Cursor' }, graph = n.hue({ shift = 30 }) }
 ```
 
 An entry ending in `*` matches by prefix, so a whole family is addressable
@@ -229,7 +229,7 @@ at buffer text. Any set of groups can now be named and addressed:
 require('iris').setup({
   groups = { diagnostics = { 'Diagnostic*' } },
   bindings = {
-    { when = 'always', target = 'group:diagnostics', effects = { fx.saturation(0.6) } },
+    { when = 'always', target = 'group:diagnostics', graph = n.saturation({ factor = 0.6 }) },
   },
 })
 ```
@@ -242,90 +242,40 @@ running one.
 
 ## Effects
 
-Effects are pure functions of a sample and an injected context. They come in
-three kinds, and the kind decides how they compose.
+**There are no built-in effects.** There used to be a catalogue here; it is
+gone, and what replaced it is the vocabulary in the next section. A look is
+wired from pieces, and the looks that used to ship are in `iris.recipes`,
+rebuilt from those same public pieces with nothing privileged about them.
 
-**`recolor`** consumes a colour and gives one back. These **chain**, in
-declaration order. On a highlight group that colour is the group's; on a
-spatial target it is whatever is under the cell, so `fx.toward` works on a
-pane as readily as on a theme.
-
-| Effect | Parameters |
-|---|---|
-| `fx.brightness(factor)` | `factor` 0..2, multiplicative |
-| `fx.saturation(factor)` | `factor` 0..2, toward the luma grey |
-| `fx.temperature(shift)` | `shift` -1..1, cool to warm |
-| `fx.hue(shift)` | rotate hue by `shift` degrees, positive or negative |
-| `fx.toward({ ... })` | move a fraction of the way to a target: `{ hue = 120, amount = 0.5 }`, or `saturation`, `lightness`, `color = '#rrggbb'`. `amount` 0..1, default 0.5 |
-| `fx.rainbow({ speed, strength, min_saturation })` | animated hue rotation. Keeps saturation and lightness, so it leaves greys alone unless you raise `min_saturation` |
-
-**`field`** is dense and position-driven, **`point`** sparse and
-position-driven. Both **blend** rather than chain, since each produces colour
-independently, and both accept `blend` (`over`, `multiply`, `screen`, `add`),
-`alpha` and `transparent`. Recolor runs first and these blend onto the result,
-so combining them keeps both.
-
-| Effect | Kind | Parameters |
-|---|---|---|
-| `fx.solar({ speed, scale, intensity })` | `field` | Drifting warm plasma from fractal noise. `scale` is pattern units per 100 columns |
-| `fx.oceanic({ speed, frequency, intensity })` | `field` | Travelling wavefronts, bent and broken up by noise. `frequency` is crests per 100 columns |
-| `fx.galaxy({ speed, density, hue })` | `point` | A starfield that lives and dies: a cell is drawn, fades up, fades down, goes out, and another is drawn |
-
-Patterns are sized in cells, not in fractions of the window, so a pane that is
-thin on one axis does not squash them.
-
-### Transparency
-
-`sample.color` is always what is already there, and `sample.transparent` says
-when nothing is. A transparent cell has no colour to transform or fade from, so
-it reads as black, because an effect needs something to work with; the flag is
-there so an effect can tell the difference.
-
-Every position-driven effect takes `transparent`, default `true`:
+What survives is the seam another plugin builds against. `fx.custom` wraps your
+own function into the effect object iris composes, alongside any wiring:
 
 ```lua
-{ when = 'always', target = 'void', effects = { fx.galaxy({ transparent = false }) } }
-```
+local fx = require('iris.fx')
 
-An effect also **declines a cell it has nothing to contribute to**, and the cell
-is left exactly as it was found. That is what keeps a sparse effect sparse, and
-what stops a quiet field from laying near-black over a transparent pane. iris
-never invents a background.
-
-One consequence is worth knowing before it surprises you: **black has no hue and
-no lightness to scale.** On a pane the terminal shows through, `fx.hue`,
-`fx.brightness` and `fx.toward({ hue = ... })` have nothing to work on and
-correctly paint nothing. Reach for `fx.toward({ lightness = 0.3 })` or
-`fx.toward({ color = '#2a6b3f' })`, which give black somewhere to go.
-
-### Speed
-
-Every animated effect takes `speed`, in **cycles per second**. `1` is one full
-cycle each second, `0.05` is a slow drift, `4` is frantic, and `0` freezes the
-effect entirely and starts no timer. There is no upper bound; the sweet spot is
-yours to find, and `:Iris tune` is the fastest way to find it.
-
-Field effects are opaque by nature, so they are never on by default. Only the
-proportional dim ships enabled.
-
-### Custom effects
-
-```lua
-require('iris.fx').custom({
-  kind = 'recolor',
+local plaid = fx.custom({
+  kind = 'recolor',            -- or 'field' (dense) or 'point' (sparse)
   name = 'plaid',
+  animated = true,             -- whether it varies with ctx.time
+  positional = true,           -- a recolor effect that reads row or col must say so
+  blend = 'screen',            -- field and point only: over, multiply, screen, add
+  alpha = 0.4,
   fn = function(sample, ctx)
-    return sample.color
+    -- sample: color, row, col, width, height, transparent, channel
+    -- return a colour, or nil to leave the cell alone
   end,
 })
 ```
 
-Custom effects share the shape of the built-ins, so there is no privileged
-path. An effect that throws or returns garbage disables its own binding and
-reports once, rather than corrupting the frame or spamming every tick.
-
 Effects receive time through `ctx.time` and must never read a clock themselves.
 That is what makes every animation deterministic and testable without a timer.
+An effect that throws or returns garbage disables its own binding and reports
+once, rather than corrupting the frame or spamming every tick.
+
+A `recolor` effect is position blind by contract: on a spatial target the whole
+chain gives the same answer for every cell and is run once, which took a flat
+recolor on an 80x56 pane from 3.89 ms a frame to 2.10 ms. One that does read
+position says so with `positional = true`, and then it is run per cell.
 
 ## Composing effects
 
@@ -490,8 +440,8 @@ what you paste:
 ```lua
 local iris, fx = require('iris'), require('iris.fx')
 
-iris.apply({ target = 'window', effects = { fx.rainbow({ speed = 0.8 }) } })
-iris.apply('cursor', { fx.rainbow() })   -- terser, same thing
+iris.apply({ target = 'window', graph = r.rainbow({ speed = 0.8 }) })
+iris.apply('cursor', { r.rainbow() })   -- terser, same thing
 iris.applied()                            -- what is currently applied
 iris.reset()                              -- drop it all
 ```

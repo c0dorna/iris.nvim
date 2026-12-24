@@ -33,8 +33,9 @@ function M.paint(target, layer, spec)
   local region = target.viewport
   local field = quantize.palette(layer, region, k, 'at', 'bg')
   local points = quantize.palette(layer, region, k, 'point_at', spec.point_channel)
+  local graphs = quantize.palette(layer, region, k, 'graph_at', spec.point_channel)
   local flat = quantize.palette(layer, region, k, 'recolor_at', 'bg')
-  if #field.colors == 0 and #points.colors == 0 and #flat.colors == 0 then
+  if #field.colors == 0 and #points.colors == 0 and #graphs.colors == 0 and #flat.colors == 0 then
     return
   end
 
@@ -60,6 +61,7 @@ function M.paint(target, layer, spec)
       local text = vim.api.nvim_buf_get_lines(target.buf, line_nr - 1, line_nr, false)[1] or ''
       local text_width = math.min(#text, region.width)
       local point_row, field_row, flat_row = points.cells[line_nr], field.cells[line_nr], flat.cells[line_nr]
+      local graph_row = graphs.cells[line_nr]
 
       ---A point is its own light source and takes the cell; a field is the
       ---surface behind it; a recolor is the surface itself, showing wherever
@@ -67,6 +69,10 @@ function M.paint(target, layer, spec)
       ---@param col number
       ---@return string|nil
       local function group_at(col)
+        local gi = graph_row and graph_row[col]
+        if gi ~= nil then
+          return group_for('G', gi, graphs.colors[gi], spec.point_channel)
+        end
         local pi = point_row and point_row[col]
         if pi ~= nil then
           return group_for('P', pi, points.colors[pi], spec.point_channel)

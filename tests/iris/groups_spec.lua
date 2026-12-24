@@ -1,7 +1,7 @@
+local support = dofile(vim.fn.getcwd() .. '/tests/support.lua')
 local adapters = require('iris.adapters')
 local compose = require('iris.engine.compose')
 local config = require('iris.config')
-local fx = require('iris.fx')
 local groups = require('iris.adapters.groups')
 local iris = require('iris')
 local state = require('iris.state')
@@ -61,7 +61,7 @@ describe('iris named group sets', function()
 
   it('transforms a set and puts it back exactly as it was', function()
     local before = vim.api.nvim_get_hl(0, { name = 'airline_a', link = false })
-    local layer, target = layer_of({ fx.brightness(0.5) }, 'group:airline')
+    local layer, target = layer_of({ support.scale(0.5) }, 'group:airline')
 
     groups.realize(target, layer)
     local after = vim.api.nvim_get_hl(0, { name = 'airline_a', link = false })
@@ -76,7 +76,7 @@ describe('iris named group sets', function()
   -- read from. Transforming the live value compounds every frame and fades
   -- the group to black.
   it('never compounds, however many frames run', function()
-    local layer, target = layer_of({ fx.brightness(0.5) }, 'group:airline')
+    local layer, target = layer_of({ support.scale(0.5) }, 'group:airline')
     for _ = 1, 5 do
       groups.realize(target, layer)
     end
@@ -87,7 +87,7 @@ describe('iris named group sets', function()
     iris.setup({
       fps = 0,
       groups = { mine = { 'StatusLine' } },
-      bindings = { { when = 'always', target = 'group:mine', effects = { fx.brightness(0.5) } } },
+      bindings = { { when = 'always', target = 'group:mine', effects = { support.scale(0.5) } } },
     })
     assert.is_true(vim.tbl_contains(adapters.kinds(), 'group:mine'))
     assert.equals(0x202020, vim.api.nvim_get_hl(0, { name = 'StatusLine', link = false }).bg)
@@ -100,7 +100,7 @@ describe('iris named group sets', function()
     iris.setup({
       fps = 0,
       groups = { mine = { 'StatusLine' } },
-      bindings = { { when = 'always', target = 'group:mine', effects = { fx.brightness(0.5) } } },
+      bindings = { { when = 'always', target = 'group:mine', effects = { support.scale(0.5) } } },
     })
     assert.is_not.same(before, vim.api.nvim_get_hl(0, { name = 'StatusLine', link = false }))
 

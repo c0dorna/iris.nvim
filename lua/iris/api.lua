@@ -364,6 +364,27 @@ function M.apply(spec, effects)
     error_module.throw(error_module.new(const.code.INVALID_TARGET, 'apply: needs a target kind, e.g. `window`'))
     return nil
   end
+  -- A caller hands over pieces; which of them are wirings and which are
+  -- effect objects is iris's problem, not theirs. This is what lets
+  -- `apply('window', { n.brightness(0.3), n.saturation(0.4) })` read the way
+  -- a list of effects used to, and compose in the order written.
+  if type(spec.effects) == 'table' then
+    local plain, lifted = {}, {}
+    for _, piece in ipairs(spec.effects) do
+      if require('iris.node').is(piece) then
+        lifted[#lifted + 1] = piece
+      else
+        plain[#plain + 1] = piece
+      end
+    end
+    if #lifted > 0 then
+      spec = vim.tbl_extend('force', spec, {
+        effects = plain,
+        graphs = vim.list_extend(vim.list_extend({}, spec.graphs or {}), lifted),
+      })
+    end
+  end
+
   local wirings = compose.graphs_of(spec)
   if #wirings == 0 and (type(spec.effects) ~= 'table' or #spec.effects == 0) then
     error_module.throw(

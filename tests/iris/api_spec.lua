@@ -1,3 +1,4 @@
+local support = dofile(vim.fn.getcwd() .. '/tests/support.lua')
 describe('iris.api', function()
   local iris
 
@@ -23,8 +24,7 @@ describe('iris.api', function()
   end)
 
   it('starts and stops the timer with an animated binding', function()
-    local fx = require('iris.fx')
-    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { fx.rainbow() } } } })
+    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { support.animated() } } } })
     iris.refresh()
     assert.is_true(require('iris.scheduler').running())
 
@@ -34,8 +34,7 @@ describe('iris.api', function()
   end)
 
   it('stops the timer on disable', function()
-    local fx = require('iris.fx')
-    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { fx.rainbow() } } } })
+    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { support.animated() } } } })
     iris.refresh()
     iris.disable()
     assert.is_false(require('iris.scheduler').running())
@@ -65,9 +64,8 @@ describe('iris.api', function()
   end)
 
   it('dims the unfocused window when the user configures it', function()
-    local fx = require('iris.fx')
     iris.setup({
-      bindings = { { when = 'unfocused', target = 'window', effects = { fx.brightness(0.5) } } },
+      bindings = { { when = 'unfocused', target = 'window', effects = { support.scale(0.5) } } },
     })
     vim.cmd('vsplit')
     local focused = vim.api.nvim_get_current_win()
@@ -87,8 +85,7 @@ describe('iris.api', function()
   end)
 
   it('keeps Normal background absent in both namespaces', function()
-    local fx = require('iris.fx')
-    iris.setup({ bindings = { { when = 'unfocused', target = 'window', effects = { fx.brightness(0.5) } } } })
+    iris.setup({ bindings = { { when = 'unfocused', target = 'window', effects = { support.scale(0.5) } } } })
     vim.cmd('vsplit')
     iris.refresh()
     for _, win in ipairs(vim.api.nvim_list_wins()) do
@@ -100,8 +97,7 @@ describe('iris.api', function()
   end)
 
   it('disable clears every window and toggle round-trips', function()
-    local fx = require('iris.fx')
-    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { fx.brightness(0.5) } } } })
+    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { support.scale(0.5) } } } })
     vim.cmd('vsplit')
     iris.refresh()
     iris.disable()
@@ -113,14 +109,13 @@ describe('iris.api', function()
   end)
 
   it('disables a binding whose custom effect throws, once', function()
-    local fx = require('iris.fx')
     iris.setup({
       bindings = {
         {
           when = 'always',
           target = 'window',
           effects = {
-            fx.custom({
+            require('iris.fx').custom({
               kind = 'recolor',
               name = 'boom',
               fn = function()
@@ -139,8 +134,7 @@ describe('iris.api', function()
   end)
 
   it('inspect reports matched bindings and resolved colours', function()
-    local fx = require('iris.fx')
-    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { fx.brightness(0.5) } } } })
+    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { support.scale(0.5) } } } })
     vim.cmd('vsplit')
     vim.cmd('wincmd p')
     local report = iris.inspect()
@@ -149,9 +143,8 @@ describe('iris.api', function()
   end)
 
   it('routes bindings to the adapter their target names', function()
-    local fx = require('iris.fx')
     vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'hello world' })
-    iris.setup({ bindings = { { when = 'always', target = 'cells', effects = { fx.oceanic() } } } })
+    iris.setup({ bindings = { { when = 'always', target = 'cells', effects = { support.field_effect() } } } })
     iris.refresh()
 
     local cells_ns = require('iris.adapters').get('cells').namespace()
@@ -160,9 +153,8 @@ describe('iris.api', function()
   end)
 
   it('clears a target kind once its bindings stop matching', function()
-    local fx = require('iris.fx')
     vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'hello world' })
-    iris.setup({ bindings = { { when = 'always', target = 'cells', effects = { fx.oceanic() } } } })
+    iris.setup({ bindings = { { when = 'always', target = 'cells', effects = { support.field_effect() } } } })
     iris.refresh()
 
     iris.setup({})
@@ -176,31 +168,28 @@ describe('iris.api', function()
   -- turned away, and only a target with nowhere at all to send an effect
   -- disables the binding.
   it('realizes an effect its target cannot express itself, where it can be sent', function()
-    local fx = require('iris.fx')
-    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { fx.oceanic() } } } })
+    iris.setup({ bindings = { { when = 'always', target = 'window', effects = { support.field_effect() } } } })
     iris.refresh()
     assert.is_nil(require('iris.config').options.bindings[1].disabled)
     assert.equals('background', require('iris.adapters').route('window', 'field'))
   end)
 
   it('disables a binding whose effects have nowhere at all to go', function()
-    local fx = require('iris.fx')
-    iris.setup({ bindings = { { when = 'always', target = 'cursor', effects = { fx.oceanic() } } } })
+    iris.setup({ bindings = { { when = 'always', target = 'cursor', effects = { support.field_effect() } } } })
     iris.refresh()
     assert.is_true(require('iris.config').options.bindings[1].disabled)
   end)
 
   it('subscribes viewport events only when a spatial target is in use', function()
     local events = require('iris.const.events')
-    local fx = require('iris.fx')
-    local static = events.for_bindings({ { when = 'always', target = 'window', effects = { fx.brightness(0.5) } } })
+    local static = events.for_bindings({ { when = 'always', target = 'window', effects = { support.scale(0.5) } } })
     assert.is_false(vim.tbl_contains(static, 'WinScrolled'))
 
-    local spatial = events.for_bindings({ { when = 'always', target = 'cells', effects = { fx.oceanic() } } })
+    local spatial = events.for_bindings({ { when = 'always', target = 'cells', effects = { support.field_effect() } } })
     assert.is_true(vim.tbl_contains(spatial, 'WinScrolled'))
 
     -- A field bound to `window` paints by position too, wherever it is sent.
-    local routed = events.for_bindings({ { when = 'always', target = 'window', effects = { fx.oceanic() } } })
+    local routed = events.for_bindings({ { when = 'always', target = 'window', effects = { support.field_effect() } } })
     assert.is_true(vim.tbl_contains(routed, 'WinScrolled'))
     assert.is_true(vim.tbl_contains(spatial, 'TextChanged'))
   end)

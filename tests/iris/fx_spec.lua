@@ -1,51 +1,55 @@
 local fx = require('iris.fx')
-local color = require('iris.color')
 local const = require('iris.const.error')
 
-local ctx = { time = 0, phase = 0, target = nil }
-
+-- iris ships no effects any more: a look is a wiring of nodes, and the looks
+-- that used to live here are in `iris.recipes`. What survives is the escape
+-- hatch an outside plugin uses to supply its own function and get back the
+-- effect object iris composes. That object is a public contract, so it stays
+-- tested even though nothing inside iris builds one.
 describe('iris.fx', function()
-  it('returns an inspectable spec table', function()
-    local spec = fx.brightness(0.5)
-    assert.equals('recolor', spec.kind)
-    assert.equals('brightness', spec.name)
-    assert.same({ factor = 0.5 }, spec.params)
+  it('ships no catalogue', function()
+    assert.same({}, fx.names())
+    assert.is_nil(fx.get('brightness'))
+    assert.is_nil(fx.build('oceanic', 0.5))
+  end)
+
+  it('rejects a spec missing a kind, a name or a function', function()
+    for _, bad in ipairs({
+      { name = 'plaid' },
+      { kind = 'recolor', name = 'plaid' },
+      { kind = 'plaid', name = 'plaid', fn = function() end },
+      { kind = 'recolor', fn = function() end },
+    }) do
+      local ok, err = pcall(fx.custom, bad)
+      assert.is_false(ok)
+      assert.equals(const.code.INVALID_EFFECT, err.code)
+    end
+  end)
+
+  it('returns the shape the engine and outside plugins rely on', function()
+    local spec = fx.custom({
+      kind = 'field',
+      name = 'plaid',
+      animated = true,
+      positional = true,
+      blend = 'screen',
+      alpha = 0.4,
+      params = { size = 3 },
+      fn = function(sample)
+        return sample.color
+      end,
+    })
+    assert.equals('field', spec.kind)
+    assert.equals('plaid', spec.name)
+    assert.is_true(spec.animated)
+    assert.is_true(spec.positional)
+    assert.equals('screen', spec.blend)
+    assert.equals(0.4, spec.alpha)
+    assert.same({ size = 3 }, spec.params)
     assert.is_function(spec.fn)
-    assert.is_table(spec.meta.factor)
   end)
 
-  it('brightness scales multiplicatively', function()
-    local out = fx.brightness(0.5).fn({ color = color.hex_to_rgb('#ffffff') }, ctx)
-    assert.equals('#7f7f7f', color.rgb_to_hex(out))
-  end)
-
-  it('saturation pulls toward luma grey', function()
-    local out = fx.saturation(0).fn({ color = color.hex_to_rgb('#ff0000') }, ctx)
-    assert.equals(out.r, out.g)
-  end)
-
-  it('temperature warms', function()
-    local out = fx.temperature(1).fn({ color = { r = 100, g = 100, b = 100 } }, ctx)
-    assert.is_true(out.r > 100 and out.b < 100)
-  end)
-
-  it('rejects a non-numeric factor with INVALID_EFFECT', function()
-    local ok, err = pcall(fx.brightness, 'half')
-    assert.is_false(ok)
-    assert.equals(const.code.INVALID_EFFECT, err.code)
-  end)
-
-  it('rejects a negative brightness factor', function()
-    local ok, err = pcall(fx.brightness, -1)
-    assert.is_false(ok)
-    assert.equals(const.code.INVALID_EFFECT, err.code)
-  end)
-
-  it('custom validates the spec shape', function()
-    local ok, err = pcall(fx.custom, { name = 'plaid' })
-    assert.is_false(ok)
-    assert.equals(const.code.INVALID_EFFECT, err.code)
-
+  it('defaults params to an empty table rather than nil', function()
     local spec = fx.custom({
       kind = 'recolor',
       name = 'plaid',
@@ -56,9 +60,20 @@ describe('iris.fx', function()
     assert.same({}, spec.params)
   end)
 
-  it('looks constructors up by name for tune', function()
-    assert.is_function(fx.get('brightness'))
-    assert.is_nil(fx.get('nope'))
-    assert.equals(0.7, fx.get('brightness')(0.7).params.factor)
+  -- blend and alpha are how a field or point says what it composites onto.
+  -- Dropping them would leave a custom effect unable to say what every one
+  -- that used to ship here could.
+  it('carries blend and alpha through rather than dropping them', function()
+    local spec = fx.custom({
+      kind = 'point',
+      name = 'plaid',
+      blend = 'multiply',
+      alpha = 0.25,
+      fn = function()
+        return nil
+      end,
+    })
+    assert.equals('multiply', spec.blend)
+    assert.equals(0.25, spec.alpha)
   end)
 end)

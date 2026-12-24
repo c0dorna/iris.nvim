@@ -167,9 +167,36 @@ transform('hue', {
   return color.hsl_to_rgb(hsl)
 end)
 
+---Signed shortest way round the wheel, so moving a red toward a violet goes
+---backwards through magenta rather than the long way through green.
+---@param from number
+---@param to number
+---@return number
+local function hue_delta(from, to)
+  local d = (to - from) % 360
+  return d > 180 and d - 360 or d
+end
+
 transform('toward', {
-  to = { types = { 'color' }, required = true },
+  to = { types = { 'color' } },
+  hue = { types = { 'number' } },
+  saturation = { types = { 'number' } },
+  lightness = { types = { 'number' } },
   amount = { types = { 'number', 'field' }, default = 0.5 },
 }, function(c, args, row, col)
-  return color.mix(c, rgb(value.at(args.to, row, col)), value.clamp01(args.amount.at(row, col)))
+  -- One axis at a time, deliberately. Moving two at once hides which one did
+  -- what; chaining two of these says it plainly and costs nothing.
+  local amount = value.clamp01(args.amount.at(row, col))
+  if args.to ~= nil then
+    return color.mix(c, rgb(value.at(args.to, row, col)), amount)
+  end
+  local hsl = color.rgb_to_hsl(c)
+  if args.hue ~= nil then
+    hsl.h = hsl.h + hue_delta(hsl.h, args.hue) * amount
+  elseif args.saturation ~= nil then
+    hsl.s = hsl.s + (args.saturation - hsl.s) * amount
+  elseif args.lightness ~= nil then
+    hsl.l = hsl.l + (args.lightness - hsl.l) * amount
+  end
+  return color.hsl_to_rgb(hsl)
 end)

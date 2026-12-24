@@ -1,3 +1,4 @@
+local support = dofile(vim.fn.getcwd() .. '/tests/support.lua')
 local iris = require('iris')
 local fx = require('iris.fx')
 local state = require('iris.state')
@@ -31,11 +32,11 @@ describe('iris reset', function()
   end)
 
   local function apply_everything()
-    iris.apply('window', { fx.brightness(0.5) })
-    iris.apply('cells', { fx.galaxy({ density = 0.3 }) })
-    iris.apply('void', { fx.oceanic() })
-    iris.apply('chrome', { fx.brightness(0.5) })
-    iris.apply('cursor', { fx.brightness(0.5) })
+    iris.apply('window', { support.scale(0.5) })
+    iris.apply('cells', { support.point_effect() })
+    iris.apply('void', { support.field_effect() })
+    iris.apply('chrome', { support.scale(0.5) })
+    iris.apply('cursor', { support.scale(0.5) })
   end
 
   -- The headline bug: adapters published highlight groups into the global
@@ -84,7 +85,7 @@ describe('iris reset', function()
   it('returns to the starting state however deep the stack got', function()
     local win = vim.api.nvim_get_current_win()
     for _ = 1, 6 do
-      iris.apply('window', { fx.brightness(0.7), fx.saturation(0.8) })
+      iris.apply('window', { support.scale(0.7), support.scale(0.8) })
     end
     assert.equals(6, #iris.applied())
     assert.is_true(vim.api.nvim_get_hl_ns({ winid = win }) > 0)
@@ -130,7 +131,7 @@ describe('iris reset', function()
   -- A structurally impossible binding is a different case: reviving it every
   -- reset only to re-disable it on the same frame is correct, not a loop.
   it('re-disables a binding the target can never express', function()
-    iris.setup({ bindings = { { when = 'always', target = 'cursor', effects = { fx.oceanic() } } } })
+    iris.setup({ bindings = { { when = 'always', target = 'cursor', effects = { support.field_effect() } } } })
     iris.refresh()
     iris.reset()
     assert.is_true(require('iris.config').options.bindings[1].disabled)

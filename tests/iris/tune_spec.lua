@@ -1,5 +1,5 @@
+local support = dofile(vim.fn.getcwd() .. '/tests/support.lua')
 local tune = require('iris.tune')
-local fx = require('iris.fx')
 
 local meta = { min = 0, max = 2, step = 0.05 }
 
@@ -31,12 +31,14 @@ describe('iris.tune', function()
   describe('locate', function()
     it('finds the first binding carrying the effect', function()
       local bindings = {
-        { when = 'always', target = 'window', effects = { fx.saturation(0.5) } },
-        { when = 'unfocused', target = 'window', effects = { fx.brightness(0.5), fx.saturation(0.3) } },
+        -- a binding carrying only a wiring has no effects list at all, which
+        -- locate has to walk past rather than trip over
+        { when = 'always', target = 'window', graph = support.dim() },
+        { when = 'unfocused', target = 'window', effects = { support.scale(0.5), support.animated() } },
       }
-      local binding, index = tune.locate(bindings, 'brightness')
+      local binding, index = tune.locate(bindings, 'animated')
       assert.equals(bindings[2], binding)
-      assert.equals(1, index)
+      assert.equals(2, index)
     end)
 
     it('returns nil for an absent effect', function()

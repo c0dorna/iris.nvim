@@ -29,16 +29,7 @@ iris.chrome_layer()	iris.txt	/*iris.chrome_layer()*
 iris.disable()	iris.txt	/*iris.disable()*
 iris.enable()	iris.txt	/*iris.enable()*
 iris.extend()	iris.txt	/*iris.extend()*
-iris.fx.brightness()	iris.txt	/*iris.fx.brightness()*
 iris.fx.custom()	iris.txt	/*iris.fx.custom()*
-iris.fx.galaxy()	iris.txt	/*iris.fx.galaxy()*
-iris.fx.hue()	iris.txt	/*iris.fx.hue()*
-iris.fx.oceanic()	iris.txt	/*iris.fx.oceanic()*
-iris.fx.rainbow()	iris.txt	/*iris.fx.rainbow()*
-iris.fx.saturation()	iris.txt	/*iris.fx.saturation()*
-iris.fx.solar()	iris.txt	/*iris.fx.solar()*
-iris.fx.temperature()	iris.txt	/*iris.fx.temperature()*
-iris.fx.toward()	iris.txt	/*iris.fx.toward()*
 iris.inspect()	iris.txt	/*iris.inspect()*
 iris.refresh()	iris.txt	/*iris.refresh()*
 iris.reset()	iris.txt	/*iris.reset()*

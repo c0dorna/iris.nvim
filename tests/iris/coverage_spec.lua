@@ -1,5 +1,5 @@
 local adapters = require('iris.adapters')
-local fx = require('iris.fx')
+local support = dofile(vim.fn.getcwd() .. '/tests/support.lua')
 local iris = require('iris')
 local quantize = require('iris.engine.quantize')
 local state = require('iris.state')
@@ -65,7 +65,7 @@ describe('iris spatial coverage', function()
       assert.is_true(vim.tbl_contains(coverage.lines, line), 'line ' .. line .. ' should be covered')
     end
 
-    iris.apply({ target = 'background', effects = { fx.oceanic({ speed = 0, intensity = 1 }) } })
+    iris.apply({ target = 'background', graph = support.wash() })
     local rows = painted_rows(adapters.get('background').namespace(), buf)
     local hits = 0
     for line in pairs(covered) do
@@ -120,7 +120,9 @@ describe('iris spatial coverage', function()
   -- A field bound to `window` has nowhere to go in a highlight namespace, so
   -- it paints the pane that window shows instead of being refused.
   it('sends a position-driven effect bound to window to the pane it names', function()
-    iris.apply({ target = 'window', effects = { fx.galaxy({ density = 1, speed = 0 }) } })
+    -- a wiring that genuinely reads position; a flat wash does not, and is
+    -- correctly treated as a recolor rather than routed away
+    iris.apply({ target = 'window', graph = support.ramp() })
     assert.is_true(#vim.api.nvim_buf_get_extmarks(0, adapters.get('background').namespace(), 0, -1, {}) > 0)
   end)
 end)

@@ -1,7 +1,7 @@
+local support = dofile(vim.fn.getcwd() .. '/tests/support.lua')
 local adapters = require('iris.adapters')
 local compose = require('iris.engine.compose')
 local state = require('iris.state')
-local fx = require('iris.fx')
 
 local function cursor_target()
   local target = state.window_targets()[1]
@@ -39,7 +39,7 @@ describe('iris.adapters.cursor', function()
 
   it('defines IrisCursor from the transformed Cursor group', function()
     local target = cursor_target()
-    adapters.get('cursor').realize(target, layer_of({ fx.brightness(0.5) }, target))
+    adapters.get('cursor').realize(target, layer_of({ support.scale(0.5) }, target))
 
     local hl = vim.api.nvim_get_hl(0, { name = 'IrisCursor', link = false })
     local color = require('iris.color')
@@ -65,7 +65,17 @@ describe('iris.adapters.cursor', function()
       return real(ns, name, def)
     end
 
-    local effects = { fx.rainbow({ speed = 0.05, min_saturation = 0.9 }) }
+    -- a colour that creeps: the point is that a frame which quantizes to the
+    -- same colour as the last one must not be written again, because every
+    -- write makes the terminal restart its cursor blink
+    local effects = {
+      support.effect('recolor', function(sample, ctx)
+        local hsl = require('iris.color').rgb_to_hsl(sample.color)
+        hsl.s = math.max(hsl.s, 0.9)
+        hsl.h = hsl.h + (ctx.time or 0) * 0.02
+        return require('iris.color').hsl_to_rgb(hsl)
+      end, { name = 'creep', animated = true }),
+    }
     for frame = 0, 20 do
       adapter.realize(target, layer_of(effects, target, frame * 16))
     end
@@ -77,7 +87,7 @@ describe('iris.adapters.cursor', function()
 
   it('points guicursor at IrisCursor', function()
     local target = cursor_target()
-    adapters.get('cursor').realize(target, layer_of({ fx.brightness(0.5) }, target))
+    adapters.get('cursor').realize(target, layer_of({ support.scale(0.5) }, target))
     assert.is_truthy(vim.o.guicursor:find('IrisCursor', 1, true))
   end)
 
@@ -85,7 +95,7 @@ describe('iris.adapters.cursor', function()
     local target = cursor_target()
     local adapter = adapters.get('cursor')
     local before = vim.o.guicursor
-    adapter.realize(target, layer_of({ fx.brightness(0.5) }, target))
+    adapter.realize(target, layer_of({ support.scale(0.5) }, target))
     adapter.clear(target)
     assert.equals(before, vim.o.guicursor)
   end)
@@ -93,9 +103,9 @@ describe('iris.adapters.cursor', function()
   it('is idempotent, never compounding the transform', function()
     local target = cursor_target()
     local adapter = adapters.get('cursor')
-    adapter.realize(target, layer_of({ fx.brightness(0.5) }, target))
+    adapter.realize(target, layer_of({ support.scale(0.5) }, target))
     local once = vim.api.nvim_get_hl(0, { name = 'IrisCursor', link = false }).bg
-    adapter.realize(target, layer_of({ fx.brightness(0.5) }, target))
+    adapter.realize(target, layer_of({ support.scale(0.5) }, target))
     assert.equals(once, vim.api.nvim_get_hl(0, { name = 'IrisCursor', link = false }).bg)
   end)
 
@@ -105,16 +115,16 @@ describe('iris.adapters.cursor', function()
     vim.api.nvim_set_hl(0, 'Cursor', { bg = 0x3366cc })
     state.bump_generation()
 
-    adapter.realize(target, layer_of({ fx.rainbow({ period = 1000 }) }, target, 0))
+    adapter.realize(target, layer_of({ support.animated() }, target, 0))
     local first = vim.api.nvim_get_hl(0, { name = 'IrisCursor', link = false }).bg
-    adapter.realize(target, layer_of({ fx.rainbow({ period = 1000 }) }, target, 500))
+    adapter.realize(target, layer_of({ support.animated() }, target, 500))
     assert.is_true(vim.api.nvim_get_hl(0, { name = 'IrisCursor', link = false }).bg ~= first)
   end)
 
   it('preserves the shapes and blink timings the user configured', function()
     local target = cursor_target()
     vim.o.guicursor = 'n-v-c:block,i-ci-ve:ver25,r-cr-o:hor20,a:blinkwait700-blinkoff400-blinkon250'
-    adapters.get('cursor').realize(target, layer_of({ fx.brightness(0.5) }, target))
+    adapters.get('cursor').realize(target, layer_of({ support.scale(0.5) }, target))
 
     assert.is_truthy(vim.o.guicursor:find('block', 1, true))
     assert.is_truthy(vim.o.guicursor:find('ver25', 1, true))

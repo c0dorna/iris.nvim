@@ -16,7 +16,7 @@ local fx = require('iris.fx')
 ---@return number|nil index
 function M.locate(bindings, name)
   for _, binding in ipairs(bindings or {}) do
-    for i, effect in ipairs(binding.effects) do
+    for i, effect in ipairs(binding.effects or {}) do
       if effect.name == name then
         return binding, i
       end

@@ -173,7 +173,7 @@ A set of highlight groups is named in `groups` and addressed as a target: >lua
     require('iris').setup({
       groups = { diagnostics = { 'Diagnostic*' } },
       bindings = {
-        { when = 'always', target = 'group:diagnostics', effects = { fx.saturation(0.6) } },
+        { when = 'always', target = 'group:diagnostics', graph = n.saturation({ factor = 0.6 }) },
       },
     })
 <
@@ -186,20 +186,39 @@ it does nothing to anyone running one.
 ==============================================================================
 5. EFFECTS                                                       *iris-effects*
 
-Effects are pure functions over a sample and an injected context, returning a
-colour or nil. Three kinds, and the kind decides composition.
+There are no built-in effects. There used to be a catalogue here; it is gone,
+and what replaced it is the vocabulary in |iris-composing|. A look is wired
+from pieces, and the looks that used to ship are in |iris-recipes|, rebuilt
+from those same public pieces.
 
-`recolor` consumes a colour and gives one back. These chain, in declaration
-order. On a highlight group that colour is the group's; on a spatial target it
-is whatever is under the cell.
+What survives is the seam another plugin builds against.
 
-`field` is dense and position-driven, `point` sparse and position-driven. Both
-blend rather than chain, since each produces colour independently, and both
-accept `blend` (`over`, `multiply`, `screen`, `add`), `alpha` and
-`transparent`.
+                                                          *iris.fx.custom()*
+fx.custom({spec})
+        Wraps your own function into the effect object iris composes, which
+        can sit in a binding alongside any wiring. >lua
+            local plaid = require('iris.fx').custom({
+              kind = 'recolor',      -- or 'field' (dense), 'point' (sparse)
+              name = 'plaid',
+              animated = true,       -- whether it varies with ctx.time
+              positional = true,     -- a recolor that reads row or col says so
+              blend = 'screen',      -- field and point: over|multiply|screen|add
+              alpha = 0.4,
+              fn = function(sample, ctx) end,
+            })
+<
+        `sample` carries `color`, `row`, `col`, `width`, `height`,
+        `transparent` and `channel`. Return a colour, or nil to leave the cell
+        alone.
 
-Recolor runs first and the others blend onto the result, so combining them
-keeps both rather than throwing the recolor away wherever a field painted.
+An effect receives time through `ctx.time` and must never read a clock itself.
+That is what makes every animation deterministic and testable without a timer.
+One that throws or returns garbage disables its own binding and reports once,
+rather than corrupting the frame or reporting every tick.
+
+A `recolor` effect is position blind by contract, so on a spatial target the
+chain gives the same answer for every cell and is run once. One that does read
+position says so with `positional`, and is then run per cell.
 
                                                         *iris-transparency*
 `sample.color` is always what is already there, and `sample.transparent` says
@@ -207,98 +226,20 @@ when nothing is. A transparent cell has no colour to transform or fade from, so
 it reads as black, because an effect needs something to work with; the flag is
 there so an effect can tell the difference.
 
-Every position-driven effect takes `transparent`, default true: >lua
-    fx.galaxy({ transparent = false })   -- no stars where the terminal shows through
-<
-An effect also declines a cell it has nothing to contribute to, and the cell is
-then left exactly as it was found. That is what keeps a sparse effect sparse,
-and what stops a quiet field from laying near-black over a transparent pane.
-iris never invents a background.
+An effect declines a cell it has nothing to contribute to, and the cell is then
+left exactly as it was found. That is what keeps a sparse effect sparse, and
+what stops a quiet field from laying near-black over a transparent pane. iris
+never invents a background.
 
 One consequence is worth knowing before it surprises you: black has no hue and
-no lightness to scale. On a pane the terminal shows through, |iris.fx.hue()|,
-|iris.fx.brightness()| and `fx.toward({ hue = ... })` have nothing to work on
-and correctly paint nothing. Reach for `fx.toward({ lightness = 0.3 })` or
-`fx.toward({ color = '#2a6b3f' })`, which give black somewhere to go.
+no lightness to scale. On a pane the terminal shows through, `n.hue()`,
+`n.brightness()` and `n.toward({ hue = ... })` have nothing to work on and
+correctly paint nothing. Reach for `n.toward({ lightness = 0.3 })` or
+`n.toward({ to = '#2a6b3f' })`, which give black somewhere to go.
 
 Per-cell modulation of syntax foregrounds is deliberately out of scope: it
 requires resolving the underlying colour per cell, measured at 104ms per frame
 with treesitter attached.
-
-                                                          *iris.fx.brightness()*
-fx.brightness({factor})
-        Multiplicative brightness. `factor` 0..2, 1 is identity.
-
-                                                          *iris.fx.saturation()*
-fx.saturation({factor})
-        Pulls channels toward the luma grey. `factor` 0..2, 0 is greyscale.
-
-                                                         *iris.fx.temperature()*
-fx.temperature({shift})
-        Warm or cool shift. `shift` -1..1.
-
-                                                                 *iris.fx.hue()*
-fx.hue({shift})
-        Rotates hue by a fixed number of degrees, positive or negative,
-        keeping saturation and lightness. A grey has no hue and is unchanged.
-
-                                                              *iris.fx.toward()*
-fx.toward({spec})
-        Moves a colour a fraction of the way toward a target on one axis.
-        Name exactly one of `hue`, `saturation`, `lightness` or `color`, plus
-        `amount` 0..1 (default 0.5). Hue takes the short way round the wheel. >lua
-            fx.toward({ hue = 120, amount = 0.5 })   -- noticeably greener
-            fx.toward({ color = '#000000', amount = 0.3 })
-<
-                                                             *iris.fx.rainbow()*
-fx.rainbow({opts})
-        Animated hue rotation. `opts.speed` in cycles per second,
-        `opts.strength` how much of the wheel a cycle covers,
-        `opts.min_saturation` 0..1. Keeps the sample's
-        saturation and lightness, so it leaves greys untouched: raise
-        `min_saturation` to give a white cursor or a monochrome theme
-        something to rotate.
-
-                                                               *iris.fx.solar()*
-fx.solar({opts})
-        Drifting warm plasma built from fractal noise. `field`, animated.
-        `opts.speed`, `opts.intensity`, and `opts.scale` in pattern units per
-        100 columns, so the filaments keep their size whatever shape the
-        window is.
-
-                                                             *iris.fx.oceanic()*
-fx.oceanic({opts})
-        Travelling wavefronts, bent and broken up by noise. `field`, animated.
-        `opts.speed`, `opts.intensity`, and `opts.frequency` in crests per 100
-        columns. Vertical distance counts double, since a terminal cell is
-        about twice as tall as it is wide.
-
-                                                              *iris.fx.galaxy()*
-fx.galaxy({opts})
-        A starfield that lives and dies. `point`, animated. `opts.speed`,
-        `opts.density` 0..1, `opts.hue`.
-
-        A cell is drawn, fades up from whatever was under it to its own
-        colour, fades back down, and goes out, and another cell is drawn next.
-        Every cell is a candidate every cycle, each carries its own offset into
-        it, and `density` is how many burn at once.
-
-                                                                  *iris-speed*
-Every animated effect takes `speed`, in cycles per second. 1 is one full cycle
-each second, 0.05 a slow drift, 4 frantic. 0 freezes the effect and starts no
-timer. There is no upper bound.
-
-                                                              *iris.fx.custom()*
-fx.custom({spec})
-        Wraps a user-supplied effect. `spec` needs `kind`, `name` and `fn`, and
-        may carry `params`, `meta`, `animated`, `blend` and `alpha`. Custom
-        effects share the built-in shape, so there is no privileged path.
-
-An effect must never read a clock. Time arrives through `ctx.time`, which is
-what makes every animation deterministic and testable without a timer.
-
-An effect that throws or returns a non-colour disables its own binding and
-reports once, rather than corrupting the composed layer or reporting per frame.
 
 ==============================================================================
 6. COMPOSING                                                   *iris-composing*
@@ -465,8 +406,8 @@ iris.inspect({target})  Matched bindings, cache key and resolved colours.
 iris.apply({spec})      Apply a binding immediately, in the same shape a config
                         binding takes, so what you try is what you paste. Also
                         accepts a terse two-argument form. >lua
-                            iris.apply({ target = 'window', effects = { fx.rainbow() } })
-                            iris.apply('cursor', { fx.rainbow({ period = 800 }) })
+                            iris.apply({ target = 'window', graph = r.rainbow() })
+                            iris.apply('cursor', { r.rainbow({ speed = 1.2 }) })
 <
                         Defaults `when` to `always`, since the point is to see
                         it now. Applied bindings compose with the configured

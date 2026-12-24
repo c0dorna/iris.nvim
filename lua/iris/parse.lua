@@ -118,6 +118,7 @@ function M.command(text)
 
   local fx = require('iris.fx')
   local recipes = require('iris.recipes')
+  local node = require('iris.node')
   local effects, graphs = {}, {}
   for _, piece in ipairs(split_args(rest)) do
     local call, err = M.call(piece)
@@ -141,6 +142,22 @@ function M.command(text)
         return nil, type(wired) == 'table' and wired.message or tostring(wired)
       end
       graphs[#graphs + 1] = wired
+    elseif M.standalone(call.name) then
+      -- A node that ends in a colour is a whole wiring by itself, so the
+      -- vocabulary is reachable from here and not only through a recipe.
+      local opts = call.named or {}
+      if call.positional ~= nil then
+        local key = M.PRIMARY[call.name]
+        if key == nil then
+          return nil, '`' .. call.name .. '` has no bare value; name one, as in shift=60'
+        end
+        opts[key] = call.positional
+      end
+      local built_ok, built = pcall(node[call.name], opts)
+      if not built_ok then
+        return nil, type(built) == 'table' and built.message or tostring(built)
+      end
+      graphs[#graphs + 1] = built
     else
       local constructor = fx.get(call.name)
       if constructor == nil then
@@ -173,10 +190,25 @@ function M.command(text)
   return { target = target, effects = effects, graphs = graphs }
 end
 
----The one parameter a recipe takes as a bare value, so `rain(0.03)` means the
----thing a reader would guess it means.
+---Whether a name is a node that can stand as a whole wiring: one whose
+---default output is already a colour, so nothing has to be wired after it.
+---@param name string
+---@return boolean
+function M.standalone(name)
+  local spec = require('iris.node').spec(name)
+  return spec ~= nil and (spec.outputs.out == 'color' or spec.outputs.out == 'paint')
+end
+
+---The one parameter a recipe or node takes as a bare value, so `rain(0.03)`
+---and `brightness(0.4)` both mean the thing a reader would guess.
 ---@type table<string, string>
 M.PRIMARY = {
+  brightness = 'factor',
+  saturation = 'factor',
+  temperature = 'shift',
+  hue = 'shift',
+  toward = 'amount',
+  colorize = 'cutoff',
   galaxy = 'density',
   glint = 'speed',
   oceanic = 'frequency',
@@ -206,6 +238,12 @@ function M.parameters(name)
   local recipes = require('iris.recipes')
   if recipes.params[name] ~= nil then
     return recipes.params[name]
+  end
+  local spec = require('iris.node').spec(name)
+  if spec ~= nil then
+    local keys = vim.tbl_keys(spec.inputs)
+    table.sort(keys)
+    return keys
   end
   local fx = require('iris.fx')
   local built_ok, built = pcall(fx.build, name)
@@ -305,7 +343,13 @@ function M.complete(line)
   end
   -- A name can be both a recipe and a pure transform; it completes once.
   local seen, names = {}, {}
-  for _, list in ipairs({ require('iris.recipes').names(), require('iris.fx').names() }) do
+  local standalone = {}
+  for _, name in ipairs(require('iris.node').names()) do
+    if M.standalone(name) then
+      standalone[#standalone + 1] = name
+    end
+  end
+  for _, list in ipairs({ require('iris.recipes').names(), standalone, require('iris.fx').names() }) do
     for _, name in ipairs(list) do
       if not seen[name] then
         seen[name] = true

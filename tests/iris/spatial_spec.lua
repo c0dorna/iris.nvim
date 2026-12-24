@@ -1,7 +1,7 @@
 local adapters = require('iris.adapters')
 local compose = require('iris.engine.compose')
 local state = require('iris.state')
-local fx = require('iris.fx')
+local support = dofile(vim.fn.getcwd() .. '/tests/support.lua')
 
 local function target_of(kind)
   local target = state.window_targets()[1]
@@ -9,8 +9,8 @@ local function target_of(kind)
   return target
 end
 
-local function layer_of(effects, target, time)
-  return compose.layer({ { when = 'always', target = target.kind, effects = effects } }, function(name)
+local function layer_of(wirings, target, time)
+  return compose.layer({ { when = 'always', target = target.kind, graphs = wirings } }, function(name)
     local snapshot = state.hl_snapshot()
     return snapshot[name] and vim.deepcopy(snapshot[name]) or nil
   end, { time = time or 0, phase = 0, target = target })
@@ -38,7 +38,7 @@ describe('iris.adapters.cells', function()
 
   it('places extmarks for a field effect where text exists', function()
     local target = target_of('cells')
-    adapters.get('cells').realize(target, layer_of({ fx.oceanic() }, target))
+    adapters.get('cells').realize(target, layer_of({ support.ramp() }, target))
 
     local marks = vim.api.nvim_buf_get_extmarks(0, adapters.get('cells').namespace(), 0, -1, { details = true })
     assert.is_true(#marks > 0)
@@ -47,7 +47,7 @@ describe('iris.adapters.cells', function()
 
   it('defines a bounded number of highlight groups, never one per cell', function()
     local target = target_of('cells')
-    adapters.get('cells').realize(target, layer_of({ fx.oceanic() }, target))
+    adapters.get('cells').realize(target, layer_of({ support.ramp() }, target))
 
     local groups = 0
     for name in pairs(vim.api.nvim_get_hl(0, {})) do
@@ -65,7 +65,7 @@ describe('iris.adapters.cells', function()
     local target = target_of('cells')
     vim.api.nvim_set_hl(0, 'Normal', { fg = 0xffffff, bg = 0x203040 })
     state.bump_generation()
-    adapters.get('cells').realize(target, layer_of({ fx.toward({ hue = 120, amount = 1 }) }, target))
+    adapters.get('cells').realize(target, layer_of({ support.tint() }, target))
     assert.is_true(#vim.api.nvim_buf_get_extmarks(0, adapters.get('cells').namespace(), 0, -1, {}) > 0)
   end)
 
@@ -75,13 +75,13 @@ describe('iris.adapters.cells', function()
     local target = target_of('cells')
     vim.api.nvim_set_hl(0, 'Normal', { fg = 0xffffff })
     state.bump_generation()
-    adapters.get('cells').realize(target, layer_of({ fx.brightness(0.5) }, target))
+    adapters.get('cells').realize(target, layer_of({ support.dim() }, target))
     assert.equals(0, #vim.api.nvim_buf_get_extmarks(0, adapters.get('cells').namespace(), 0, -1, {}))
   end)
 
   it('stays sparse for a point-only layer', function()
     local target = target_of('cells')
-    adapters.get('cells').realize(target, layer_of({ fx.galaxy({ density = 0.05 }) }, target))
+    adapters.get('cells').realize(target, layer_of({ support.speckle() }, target))
     local marks = vim.api.nvim_buf_get_extmarks(0, adapters.get('cells').namespace(), 0, -1, {})
     assert.is_true(#marks < 40)
   end)
@@ -97,19 +97,19 @@ describe('iris.adapters.cells', function()
       return #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {})
     end
 
-    adapter.realize(target, layer_of({ fx.oceanic({ intensity = 1 }) }, target, 0))
+    adapter.realize(target, layer_of({ support.ramp() }, target, 0))
     local first = marks()
-    adapter.realize(target, layer_of({ fx.oceanic({ intensity = 1 }) }, target, 0))
+    adapter.realize(target, layer_of({ support.ramp() }, target, 0))
     assert.equals(first, marks())
 
-    adapter.realize(target, layer_of({ fx.oceanic({ intensity = 1 }) }, target, 500))
+    adapter.realize(target, layer_of({ support.ramp() }, target, 500))
     assert.is_true(marks() <= target.viewport.height * target.viewport.width)
   end)
 
   it('clear removes every mark', function()
     local target = target_of('cells')
     local adapter = adapters.get('cells')
-    adapter.realize(target, layer_of({ fx.oceanic() }, target))
+    adapter.realize(target, layer_of({ support.ramp() }, target))
     adapter.clear(target)
     assert.equals(0, #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {}))
   end)
@@ -132,7 +132,7 @@ describe('iris.adapters.void', function()
 
   it('paints past end of line, including on empty lines', function()
     local target = target_of('void')
-    adapters.get('void').realize(target, layer_of({ fx.oceanic() }, target))
+    adapters.get('void').realize(target, layer_of({ support.ramp() }, target))
 
     local marks = vim.api.nvim_buf_get_extmarks(0, adapters.get('void').namespace(), 0, -1, { details = true })
     assert.is_true(#marks > 0)
@@ -148,7 +148,7 @@ describe('iris.adapters.void', function()
 
   it('collapses contiguous columns into chunks rather than one per column', function()
     local target = target_of('void')
-    adapters.get('void').realize(target, layer_of({ fx.oceanic() }, target))
+    adapters.get('void').realize(target, layer_of({ support.ramp() }, target))
     local marks = vim.api.nvim_buf_get_extmarks(0, adapters.get('void').namespace(), 0, -1, { details = true })
     for _, mark in ipairs(marks) do
       assert.is_true(#mark[4].virt_text < target.viewport.width)
@@ -160,7 +160,7 @@ describe('iris.adapters.void', function()
   -- rather than as a coloured glyph.
   it('lights individual cells for a point layer', function()
     local target = target_of('void')
-    adapters.get('void').realize(target, layer_of({ fx.galaxy({ density = 1 }) }, target))
+    adapters.get('void').realize(target, layer_of({ support.wash() }, target))
     assert.is_true(#vim.api.nvim_buf_get_extmarks(0, adapters.get('void').namespace(), 0, -1, {}) > 0)
   end)
 
@@ -169,7 +169,7 @@ describe('iris.adapters.void', function()
   it('leaves unlit cells untouched for a sparse point layer', function()
     local target = target_of('void')
     local adapter = adapters.get('void')
-    adapter.realize(target, layer_of({ fx.galaxy({ density = 0.05 }) }, target))
+    adapter.realize(target, layer_of({ support.speckle() }, target))
 
     local painted = 0
     for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, { details = true })) do
@@ -192,12 +192,12 @@ describe('iris.adapters.void', function()
     -- need a different number of marks, since runs of one colour collapse into
     -- one mark and the run layout moves with the wave. What must not happen is
     -- marks accumulating, so the bound is checked rather than exact equality.
-    adapter.realize(target, layer_of({ fx.oceanic() }, target, 0))
+    adapter.realize(target, layer_of({ support.ramp() }, target, 0))
     local first = marks()
-    adapter.realize(target, layer_of({ fx.oceanic() }, target, 0))
+    adapter.realize(target, layer_of({ support.ramp() }, target, 0))
     assert.equals(first, marks())
 
-    adapter.realize(target, layer_of({ fx.oceanic() }, target, 500))
+    adapter.realize(target, layer_of({ support.ramp() }, target, 500))
     assert.is_true(marks() <= target.viewport.height * 4)
 
     adapter.clear(target)
@@ -224,7 +224,7 @@ describe('iris.adapters.background', function()
   -- A background is one surface, which is what this target exists to paint.
   it('covers both the text and the space past it', function()
     local target = target_of('background')
-    adapters.get('background').realize(target, layer_of({ fx.oceanic() }, target))
+    adapters.get('background').realize(target, layer_of({ support.ramp() }, target))
 
     local marks = vim.api.nvim_buf_get_extmarks(0, adapters.get('background').namespace(), 0, -1, { details = true })
     local over_text, past_text = 0, 0
@@ -241,7 +241,7 @@ describe('iris.adapters.background', function()
 
   it('collapses runs rather than emitting one mark per column', function()
     local target = target_of('background')
-    adapters.get('background').realize(target, layer_of({ fx.oceanic() }, target))
+    adapters.get('background').realize(target, layer_of({ support.ramp() }, target))
     local marks = vim.api.nvim_buf_get_extmarks(0, adapters.get('background').namespace(), 0, -1, {})
     assert.is_true(#marks < target.viewport.width)
   end)
@@ -251,14 +251,14 @@ describe('iris.adapters.background', function()
   it('lights points as well as fields', function()
     local target = target_of('background')
     local adapter = adapters.get('background')
-    adapter.realize(target, layer_of({ fx.galaxy({ density = 1, speed = 0 }) }, target))
+    adapter.realize(target, layer_of({ support.wash() }, target))
     assert.is_true(#vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {}) > 0)
   end)
 
   it('clears on clear', function()
     local target = target_of('background')
     local adapter = adapters.get('background')
-    adapter.realize(target, layer_of({ fx.oceanic() }, target))
+    adapter.realize(target, layer_of({ support.ramp() }, target))
     adapter.clear(target)
     assert.equals(0, #vim.api.nvim_buf_get_extmarks(0, adapter.namespace(), 0, -1, {}))
   end)

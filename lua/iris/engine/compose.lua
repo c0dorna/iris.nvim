@@ -130,7 +130,7 @@ function M.layer(matched, base, ctx)
   -- whole chain gives the same answer for every cell and is run once. A custom
   -- effect that does read position says so, and then it is run per cell.
   local positional = false
-  local graphs, graph_keys, spatial_graph = {}, {}, false
+  local graphs, graph_keys, spatial_graph, flat_graph = {}, {}, false, false
   for bi, binding in ipairs(matched) do
     local scope = scope_of(binding)
     -- A binding may carry a wiring of nodes instead of, or as well as, a list
@@ -143,6 +143,7 @@ function M.layer(matched, base, ctx)
         graph_keys[#graph_keys + 1] = tostring(wiring) .. vim.inspect(scope, { newline = '', indent = '' })
         animated = animated or compiled.animated
         spatial_graph = spatial_graph or compiled.reads_position
+        flat_graph = flat_graph or not compiled.reads_position
       else
         graph_keys[#graph_keys + 1] = 'broken'
       end
@@ -332,7 +333,7 @@ function M.layer(matched, base, ctx)
   ---@return IrisRgb
   local function recolored(channel, row, col)
     local under = surface_of(channel)
-    if #effects == 0 then
+    if #effects == 0 and not flat_graph then
       return under.color
     end
     if positional then
@@ -439,12 +440,21 @@ function M.layer(matched, base, ctx)
   end
 
   function layer.at(_, row, col, channel)
-    channel = channel or 'bg'
-    local from_effects = #fields > 0 and run_blend(fields, row, col, channel) or nil
+    return #fields > 0 and run_blend(fields, row, col, channel or 'bg') or nil
+  end
+
+  ---What the position-reading wirings make of a cell, in the channel the
+  ---target writes. Asked once per cell by the spatial adapters, rather than
+  ---through `at` and `point_at` both: a wiring has one output, and which
+  ---channel receives it is the target's business. That is the same rule that
+  ---says a target decides which cells are touched, never which effects are
+  ---allowed.
+  ---@return IrisRgb|nil
+  function layer.graph_at(_, row, col, channel)
     if not spatial_graph then
-      return from_effects
+      return nil
     end
-    return graph_blend(row, col, channel, from_effects)
+    return graph_blend(row, col, channel or 'bg', nil)
   end
 
   ---Sparse foreground query, driven by `point` effects. Nil means do not paint.
@@ -466,7 +476,7 @@ function M.layer(matched, base, ctx)
   ---stood in for the absent colour.
   ---@return IrisRgb|nil
   function layer.recolor_at(_, row, col, channel)
-    if #effects == 0 then
+    if #effects == 0 and not flat_graph then
       return nil
     end
     channel = channel or 'bg'

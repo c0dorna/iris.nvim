@@ -1,13 +1,13 @@
 local adapters = require('iris.adapters')
 local compose = require('iris.engine.compose')
 local state = require('iris.state')
-local fx = require('iris.fx')
+local support = dofile(vim.fn.getcwd() .. '/tests/support.lua')
 local const = require('iris.const.error')
 
 local ctx = { time = 0, phase = 0, target = nil }
 
 local function fresh_layer()
-  return compose.layer({ { when = 'always', target = 'window', effects = { fx.brightness(0.5) } } }, function(name)
+  return compose.layer({ { when = 'always', target = 'window', effects = { support.scale(0.5) } } }, function(name)
     local snapshot = state.hl_snapshot()
     return snapshot[name] and vim.deepcopy(snapshot[name]) or nil
   end, ctx)
@@ -70,7 +70,7 @@ describe('iris.adapters', function()
       vim.api.nvim_set_hl(0, 'Normal', { fg = 0x3366cc })
       state.bump_generation()
 
-      local fx_rainbow = require('iris.fx').rainbow({ period = 1000 })
+      local fx_rainbow = support.animated()
       local target = state.window_targets()[1]
       local adapter = adapters.get('window')
 
