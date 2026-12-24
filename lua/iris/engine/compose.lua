@@ -6,6 +6,8 @@ if not ok then
 end
 
 local color = require('iris.color')
+local graph_module = require('iris.engine.graph')
+local node_module = require('iris.node')
 
 ---Channels an effect chain applies to, when the base group carries them.
 local CHANNELS = { 'fg', 'bg', 'sp' }
@@ -110,9 +112,24 @@ function M.layer(matched, base, ctx)
   -- whole chain gives the same answer for every cell and is run once. A custom
   -- effect that does read position says so, and then it is run per cell.
   local positional = false
+  local graphs, graph_keys, spatial_graph = {}, {}, false
   for bi, binding in ipairs(matched) do
     local scope = scope_of(binding)
-    for _, effect in ipairs(binding.effects) do
+    -- A binding may carry a wiring of nodes instead of, or as well as, a list
+    -- of effects. Compiling is cached on the node, so this costs once per
+    -- distinct wiring rather than once a frame.
+    if binding.graph ~= nil and node_module.is(binding.graph) then
+      local built_ok, compiled = pcall(graph_module.compile, binding.graph)
+      if built_ok then
+        graphs[#graphs + 1] = { binding = bi, compiled = compiled, scope = scope, node = binding.graph }
+        graph_keys[#graph_keys + 1] = tostring(binding.graph) .. vim.inspect(scope, { newline = '', indent = '' })
+        animated = animated or compiled.animated
+        spatial_graph = spatial_graph or compiled.reads_position
+      else
+        graph_keys[#graph_keys + 1] = 'broken'
+      end
+    end
+    for _, effect in ipairs(binding.effects or {}) do
       local entry = { binding = bi, effect = effect, scope = scope }
       positional = positional or (effect.kind == 'recolor' and effect.positional == true)
       if effect.kind == 'recolor' then
@@ -133,10 +150,13 @@ function M.layer(matched, base, ctx)
   ---@field recolor boolean Whether any composed effect consumes an existing colour
   ---@field errors { binding: number, effect: string, message: string }[]
   local layer = {
-    key = cache_key(effects) .. '#' .. cache_key(fields) .. '#' .. cache_key(points),
+    key = cache_key(effects) .. '#' .. cache_key(fields) .. '#' .. cache_key(points) .. '#' .. table.concat(
+      graph_keys,
+      '|'
+    ),
     animated = animated,
-    spatial = #fields > 0 or #points > 0,
-    recolor = #effects > 0,
+    spatial = #fields > 0 or #points > 0 or spatial_graph,
+    recolor = #effects > 0 or #graphs > 0,
     errors = {},
     _cache = {},
     _failed = {},
@@ -193,6 +213,74 @@ function M.layer(matched, base, ctx)
     }
   end
 
+  ---The context a graph is evaluated in. `probe` is mutable on purpose: a
+  ---graph is run once per frame and its result is an accessor, so a caller
+  ---that needs a different colour underneath (one highlight group after
+  ---another) moves the probe and reads again, instead of paying for a fresh
+  ---run per group. At 1200 groups across two channels that is the difference
+  ---between one walk of the node list and 2400 of them.
+  local probe = { color = NOTHING, transparent = true }
+  local graph_ctx = nil
+
+  ---@return table
+  local function graph_context()
+    if graph_ctx == nil then
+      local viewport = (ctx.target and ctx.target.viewport) or {}
+      graph_ctx = {
+        time = (ctx.time or 0) / 1000,
+        width = viewport.width or 1,
+        height = viewport.height or 1,
+        top = viewport.topline or 1,
+        bottom = viewport.botline or (viewport.topline or 1),
+        rows = viewport.lines or { viewport.topline or 1 },
+        probe = probe,
+        under = function()
+          return probe.color
+        end,
+      }
+    end
+    return graph_ctx
+  end
+
+  ---Every compiled graph, run once for this frame. A graph that fails to
+  ---compile or run is dropped with its message recorded, exactly as a broken
+  ---effect is: a bad wiring reports itself once and the rest keeps painting.
+  local function graph_results()
+    if layer._graphs == nil then
+      layer._graphs = {}
+      for _, g in ipairs(graphs) do
+        local run_ok, result = pcall(graph_module.run, g.compiled, graph_context())
+        if run_ok then
+          layer._graphs[#layer._graphs + 1] = { result = result, entry = g }
+        else
+          layer.errors[#layer.errors + 1] = { binding = g.binding, effect = 'graph', message = tostring(result) }
+        end
+      end
+    end
+    return layer._graphs
+  end
+
+  ---Runs one colour through every graph that does not read position. Those are
+  ---recolor chains by another name: they consume what is under and give back
+  ---one colour, which is as true of a highlight group as of a cell.
+  ---@param rgb IrisRgb
+  ---@param transparent boolean
+  ---@param group string|nil
+  ---@param channel string
+  ---@return IrisRgb
+  local function graph_recolor(rgb, transparent, group, channel)
+    for _, g in ipairs(graph_results()) do
+      if not g.entry.compiled.reads_position and in_scope(g.entry.scope, group, channel) then
+        probe.color, probe.transparent = rgb, transparent
+        local out = g.result.at(1, 1)
+        if is_rgb(out) then
+          rgb = out
+        end
+      end
+    end
+    return rgb
+  end
+
   ---Runs the chain over one colour. Failures are contained: a broken effect is
   ---recorded once and skipped, never thrown mid-paint.
   ---@param rgb IrisRgb
@@ -210,7 +298,11 @@ function M.layer(matched, base, ctx)
         end
       end
     end
-    return rgb
+    -- Graphs run after the effect chain, on whatever it produced. Both are
+    -- recolor by nature and both are in the same binding order, so the only
+    -- rule that matters is that one list sees the other's output rather than
+    -- the two racing for the original colour.
+    return graph_recolor(rgb, sample.transparent == true, sample.group, sample.channel)
   end
 
   ---What the recolor chain makes of the surface under a cell. Memoized per
@@ -305,8 +397,36 @@ function M.layer(matched, base, ctx)
   ---effects answers nil here by design. Defined with dot syntax and an ignored
   ---receiver to keep luacheck quiet, still called as `layer:at(row, col)`.
   ---@return IrisRgb|nil
+  ---Blends every position-reading graph at one cell, onto whatever the recolor
+  ---side made of the surface. A graph that declines the cell (its coverage
+  ---fell below its cutoff) contributes nothing, which is what leaves a quiet
+  ---field as the theme left it rather than washing it near-black.
+  ---@param row number
+  ---@param col number
+  ---@param channel string
+  ---@param acc IrisRgb|nil
+  ---@return IrisRgb|nil
+  local function graph_blend(row, col, channel, acc)
+    for _, g in ipairs(graph_results()) do
+      if g.entry.compiled.reads_position and in_scope(g.entry.scope, nil, channel) then
+        local under = surface_of(channel)
+        probe.color, probe.transparent = acc or recolored(channel, row, col), under.transparent
+        local out = g.result.at(row, col)
+        if is_rgb(out) then
+          acc = out
+        end
+      end
+    end
+    return acc
+  end
+
   function layer.at(_, row, col, channel)
-    return #fields > 0 and run_blend(fields, row, col, channel or 'bg') or nil
+    channel = channel or 'bg'
+    local from_effects = #fields > 0 and run_blend(fields, row, col, channel) or nil
+    if not spatial_graph then
+      return from_effects
+    end
+    return graph_blend(row, col, channel, from_effects)
   end
 
   ---Sparse foreground query, driven by `point` effects. Nil means do not paint.
