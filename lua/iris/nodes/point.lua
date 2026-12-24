@@ -41,6 +41,7 @@ end
 
 node.register({
   name = 'scatter',
+  reads_position = true,
   inputs = {
     density = { types = { 'number' }, default = 0.08 },
     speed = { types = { 'number' }, default = 0.6 },
@@ -80,6 +81,7 @@ node.register({
 
 node.register({
   name = 'threshold',
+  reads_position = true,
   inputs = {
     of = { types = { 'field' }, required = true },
     above = { types = { 'number' }, default = 0.75 },
@@ -149,6 +151,7 @@ node.register({
 
 node.register({
   name = 'shape',
+  reads_position = true,
   inputs = {
     at = { types = { 'points' }, required = true },
     kind = { types = { 'enum' }, values = { 'dot', 'ring', 'square', 'cross' }, default = 'dot' },
@@ -218,6 +221,7 @@ node.register({
 
 node.register({
   name = 'noise_at',
+  reads_position = true,
   inputs = {
     at = { types = { 'points' }, required = true },
     scale = { types = { 'number' }, default = 1 },

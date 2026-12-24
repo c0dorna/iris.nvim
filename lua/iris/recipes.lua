@@ -90,18 +90,26 @@ end
 ---@param opts? { density: number, speed: number, rings: number, color: string }
 ---@return IrisNode
 function M.rain(opts)
-  local o = with(opts, { density = 0.012, speed = 0.7, rings = 3, color = '#9fd8ff' })
+  local o = with(opts, { density = 0.003, speed = 0.7, rings = 3, strength = 0.45, color = '#9fd8ff' })
   return n.colorize({
-    of = n.shape({
-      at = n.loop({
-        of = n.scatter({ density = o.density, speed = o.speed }),
-        times = o.rings,
-        delay = 0.2,
-        decay = 0.55,
+    -- `curve` caps how far the colour is allowed to travel from what is
+    -- underneath. Without it a ring reaches full coverage and reads as a
+    -- block of flat colour rather than as light on top of the text.
+    of = n.curve({
+      of = n.shape({
+        at = n.loop({
+          of = n.scatter({ density = o.density, speed = o.speed }),
+          times = o.rings,
+          delay = 0.2,
+          decay = 0.55,
+        }),
+        kind = 'ring',
+        -- thin, or the ring fills in and stops being a ring at all
+        thickness = 0.28,
+        radius = n.envelope({ from = 0.5, to = 5.5, shape = 'ease_out' }),
+        fade = n.envelope({ from = 0.9, to = 0, shape = 'linear' }),
       }),
-      kind = 'ring',
-      radius = n.envelope({ from = 0.4, to = 5, shape = 'ease_out' }),
-      fade = n.envelope({ from = 0.85, to = 0, shape = 'linear' }),
+      to = o.strength,
     }),
     color = o.color,
   })
@@ -139,6 +147,21 @@ end
 function M.dim(opts)
   return n.brightness({ factor = with(opts, { factor = 0.6 }).factor })
 end
+
+---What each recipe takes, for completion and for the help. Listed rather than
+---derived: the defaults live inside each function where they are readable, and
+---a spec in `graph_spec` fails if this drifts from them.
+---@type table<string, string[]>
+M.params = {
+  dim = { 'factor' },
+  galaxy = { 'color', 'density', 'seed', 'speed' },
+  glint = { 'color', 'speed' },
+  oceanic = { 'color', 'frequency', 'intensity', 'speed' },
+  rain = { 'color', 'density', 'rings', 'speed', 'strength' },
+  rainbow = { 'min_saturation', 'speed' },
+  solar = { 'color', 'intensity', 'scale', 'speed' },
+  static = { 'amount', 'color', 'speed' },
+}
 
 ---@return string[]
 function M.names()

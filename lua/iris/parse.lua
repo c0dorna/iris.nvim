@@ -117,42 +117,75 @@ function M.command(text)
   end
 
   local fx = require('iris.fx')
-  local effects = {}
+  local recipes = require('iris.recipes')
+  local effects, graphs = {}, {}
   for _, piece in ipairs(split_args(rest)) do
     local call, err = M.call(piece)
     if call == nil then
       return nil, err
     end
 
-    local constructor = fx.get(call.name)
-    if constructor == nil then
-      return nil, 'unknown effect `' .. call.name .. '`'
-    end
-
-    -- Named arguments go straight to the constructor, which is the only form
-    -- that reaches every parameter. A bare value goes through `build`, which
-    -- knows whether this effect takes a scalar or a table.
-    local built_ok, built
-    if call.named ~= nil then
-      built_ok, built = pcall(constructor, call.named)
+    -- A recipe is a wiring of nodes, and it answers to the same spelling an
+    -- effect did, so nothing a user types has to change to reach one.
+    if recipes[call.name] ~= nil and call.name ~= 'names' then
+      local opts = call.named or {}
+      if call.positional ~= nil then
+        local key = M.PRIMARY[call.name]
+        if key == nil then
+          return nil, '`' .. call.name .. '` has no bare value; name one, as in speed=2'
+        end
+        opts[key] = call.positional
+      end
+      local wired_ok, wired = pcall(recipes[call.name], opts)
+      if not wired_ok then
+        return nil, type(wired) == 'table' and wired.message or tostring(wired)
+      end
+      graphs[#graphs + 1] = wired
     else
-      built_ok, built = pcall(fx.build, call.name, call.positional)
-    end
+      local constructor = fx.get(call.name)
+      if constructor == nil then
+        return nil, 'unknown effect `' .. call.name .. '`'
+      end
 
-    if not built_ok then
-      return nil, type(built) == 'table' and built.message or tostring(built)
+      -- Named arguments go straight to the constructor, which is the only form
+      -- that reaches every parameter. A bare value goes through `build`, which
+      -- knows whether this effect takes a scalar or a table.
+      local built_ok, built
+      if call.named ~= nil then
+        built_ok, built = pcall(constructor, call.named)
+      else
+        built_ok, built = pcall(fx.build, call.name, call.positional)
+      end
+
+      if not built_ok then
+        return nil, type(built) == 'table' and built.message or tostring(built)
+      end
+      if built == nil then
+        return nil, 'unknown effect `' .. call.name .. '`'
+      end
+      effects[#effects + 1] = built
     end
-    if built == nil then
-      return nil, 'unknown effect `' .. call.name .. '`'
-    end
-    effects[#effects + 1] = built
   end
 
-  if #effects == 0 then
+  if #effects == 0 and #graphs == 0 then
     return nil, 'no effects given'
   end
-  return { target = target, effects = effects }
+  return { target = target, effects = effects, graphs = graphs }
 end
+
+---The one parameter a recipe takes as a bare value, so `rain(0.03)` means the
+---thing a reader would guess it means.
+---@type table<string, string>
+M.PRIMARY = {
+  galaxy = 'density',
+  glint = 'speed',
+  oceanic = 'frequency',
+  rain = 'density',
+  rainbow = 'speed',
+  solar = 'scale',
+  static = 'amount',
+  dim = 'factor',
+}
 
 ---Subcommands the command takes beside a target.
 ---@type string[]
@@ -170,6 +203,10 @@ local ENUMS = {
 ---@param name string
 ---@return string[]
 function M.parameters(name)
+  local recipes = require('iris.recipes')
+  if recipes.params[name] ~= nil then
+    return recipes.params[name]
+  end
   local fx = require('iris.fx')
   local built_ok, built = pcall(fx.build, name)
   if not built_ok or built == nil then
@@ -266,7 +303,18 @@ function M.complete(line)
   if args[2] == 'apply' and #args == 3 then
     return starting_with(require('iris.adapters').kinds(), current)
   end
-  return starting_with(require('iris.fx').names(), current)
+  -- A name can be both a recipe and a pure transform; it completes once.
+  local seen, names = {}, {}
+  for _, list in ipairs({ require('iris.recipes').names(), require('iris.fx').names() }) do
+    for _, name in ipairs(list) do
+      if not seen[name] then
+        seen[name] = true
+        names[#names + 1] = name
+      end
+    end
+  end
+  table.sort(names)
+  return starting_with(names, current)
 end
 
 return M

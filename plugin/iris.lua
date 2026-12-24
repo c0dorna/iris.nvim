@@ -11,11 +11,12 @@ local function apply(tail)
     return vim.api.nvim_echo({ { 'Iris: ' .. err, 'ErrorMsg' } }, true, {})
   end
   if require('iris').apply(parsed) ~= nil then
-    vim.api.nvim_echo(
-      { { ('Iris: applied %d effect(s) to %s'):format(#parsed.effects, parsed.target), 'Comment' } },
-      false,
-      {}
-    )
+    vim.api.nvim_echo({
+      {
+        ('Iris: applied %d effect(s) to %s'):format(#parsed.effects + #(parsed.graphs or {}), parsed.target),
+        'Comment',
+      },
+    }, false, {})
   end
 end
 

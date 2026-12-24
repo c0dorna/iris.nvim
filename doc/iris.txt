@@ -12,11 +12,12 @@ CONTENTS                                                        *iris-contents*
     3. Bindings .................................... |iris-bindings|
     4. Targets ..................................... |iris-targets|
     5. Effects ..................................... |iris-effects|
-    6. Conditions .................................. |iris-conditions|
-    7. Commands .................................... |iris-commands|
-    8. API ......................................... |iris-api|
-    9. Integrations ................................ |iris-integrations|
-   10. About ...................................... |iris-about|
+    6. Composing ................................... |iris-composing|
+    7. Conditions .................................. |iris-conditions|
+    8. Commands .................................... |iris-commands|
+    9. API ......................................... |iris-api|
+   10. Integrations ................................ |iris-integrations|
+   11. About ...................................... |iris-about|
 
 ==============================================================================
 1. INTRODUCTION                                             *iris-introduction*
@@ -300,7 +301,87 @@ An effect that throws or returns a non-colour disables its own binding and
 reports once, rather than corrupting the composed layer or reporting per frame.
 
 ==============================================================================
-6. CONDITIONS                                                 *iris-conditions*
+6. COMPOSING                                                   *iris-composing*
+
+iris ships pieces, not effects. A look is a wiring of small nodes, each doing
+one thing, and wiring is nesting: >lua
+    local n = require('iris.node')
+
+    require('iris').apply({
+      target = 'background',
+      graph = n.colorize({
+        of = n.shape({
+          at = n.loop({ of = n.scatter({ density = 0.003 }), times = 3 }),
+          kind = 'ring',
+          radius = n.envelope({ from = 0.4, to = 5, shape = 'ease_out' }),
+          fade = n.envelope({ from = 0.9, to = 0 }),
+        }),
+        color = '#9fd8ff',
+      }),
+    })
+<
+That is rain. Change `kind` to `dot` and drop the `loop` and it is a
+starfield. Change `scatter` to `threshold` over a `noise` and the same shapes
+land on the structure of the noise instead of at random.
+
+                                                        *iris-nodes*
+Sources ~
+    `noise` `gradient` `wave` `time` `cell` `under` `constant`
+Fields ~
+    `curve` `math` `warp` `envelope`
+Points ~
+    `scatter` `threshold` `loop` `shape` `noise_at`
+Colour ~
+    `colorize` `mix` `blend` `hue` `saturation` `brightness` `temperature` `toward`
+
+                                                        *iris-wires*
+A wire carries a `number`, a `color`, a `field` (a scalar per cell), `points`
+(a sparse set of hits, each carrying its own age), `paint` (what a binding
+must end in), or `fn`.
+
+A port that takes a field also takes a number: a constant is a field that
+ignores position. The reverse does not hold. A port asking for one value for
+the whole frame refuses one that varies per cell, because it would quietly use
+whichever cell was read first.
+
+An input may be a function where the node says so. `shape`'s `radius` and
+`fade` are called with each hit's own age, which is how one ring grows while
+another is already fading.
+
+A wiring must end in a colour. Hand a field to `colorize` or `blend` first, or
+iris says so by name rather than painting something surprising.
+
+                                                        *iris-recipes*
+Common looks, each a wiring of the above and nothing more: >lua
+    local r = require('iris.recipes')
+
+    r.galaxy({ density = 0.05, color = '#3f4a5c' })
+    r.oceanic({ frequency = 2.4, intensity = 0.7 })
+    r.solar({ scale = 2.2 })
+    r.rain({ density = 0.003 })
+    r.static({ amount = 0.25 })
+    r.glint({ speed = 0.3 })
+    r.rainbow({ speed = 0.5 })
+    r.dim({ factor = 0.6 })
+<
+They are examples as much as shortcuts: reading one shows which pieces make
+that look, and copying its body is the intended way to make your own. Each is
+reachable from the command line, where a bare value sets the parameter you
+would expect: >vim
+    :Iris background rain(0.004)
+    :Iris void static(amount=0.3)
+    :Iris window rainbow(speed=0.4), dim(0.7)
+<
+                                                        *iris-graph-cost*
+A wiring is compiled once per distinct shape, never per frame: the tree is
+flattened into an evaluation order, every wire type checked, and cycles
+caught. Fields come in two kinds behind one accessor. Procedural ones (`noise`,
+`gradient`, `wave`) are computed where they are read; materialized ones
+(`shape`, `loop`) are rasterized into a sparse table once per frame, because
+asking every cell which hits are near it costs cells times hits.
+
+==============================================================================
+7. CONDITIONS                                                 *iris-conditions*
 
 Built-ins: `focused`, `unfocused`, `always` (or the boolean `true`),
 `mode:{prefix}`, `filetype:{ft}`, `floating`.
@@ -320,7 +401,7 @@ in use. With no `mode:` condition, `ModeChanged` is never subscribed. A function
 condition is opaque, so it subscribes the superset.
 
 ==============================================================================
-7. COMMANDS                                                     *iris-commands*
+8. COMMANDS                                                     *iris-commands*
 
                                                                         *:Iris*
 :Iris enable            Turn iris on and repaint.
@@ -358,7 +439,7 @@ condition is opaque, so it subscribes the superset.
                         configured bindings are untouched.
 
 ==============================================================================
-8. API                                                               *iris-api*
+9. API                                                               *iris-api*
 
                                                                 *iris.setup()*
 iris.setup({opts})      Replace the configuration, rewire autocmds, repaint.
@@ -408,7 +489,7 @@ iris.chrome_layer()     A layer built from the matching `chrome` bindings, for
                         leave the palette alone.
 
 ==============================================================================
-9. INTEGRATIONS                                             *iris-integrations*
+10. INTEGRATIONS                                             *iris-integrations*
 
 iris never writes 'statusline'; your statusline plugin owns it. iris instead
 transforms the palette that plugin already published, caching the pristine copy
@@ -427,7 +508,7 @@ Both integrations are inert when their plugin is absent. iris depends on
 neither.
 
 ==============================================================================
-10. ABOUT                                                          *iris-about*
+11. ABOUT                                                          *iris-about*
 
 The name: the aperture that controls light, and the Greek goddess of the
 rainbow. Both halves of the plugin.

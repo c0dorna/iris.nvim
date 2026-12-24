@@ -347,6 +347,21 @@ def gif(frames, path):
 SCENES = {
     # 1: every group in the window rotating through the wheel together
     'rainbow': {'setup': "vim.cmd('Iris window rainbow(speed=0.42)')"},
+    # 7: the same look, now a wiring of primitives rather than a named effect
+    'rain': {'setup': "vim.cmd('Iris background rain(density=0.003)')"},
+    'speckle': {'setup': "vim.cmd([[Iris background galaxy(density=0.05, color='#3f4a5c')]])"},
+    'glint': {'setup': "vim.cmd('Iris background glint(speed=0.3)')"},
+    'tvstatic': {'setup': "vim.cmd('Iris void static(amount=0.25)')"},
+    'wiring': {'setup': "local iris, n = require('iris'), require('iris.node')\n"
+                        "iris.apply({ target = 'background', graph = n.colorize({\n"
+                        "  of = n.shape({\n"
+                        "    at = n.loop({ of = n.scatter({ density = 0.015, speed = 0.8 }), times = 3, delay = 0.2 }),\n"
+                        "    kind = 'ring',\n"
+                        "    radius = n.envelope({ from = 0.4, to = 6, shape = 'ease_out' }),\n"
+                        "    fade = n.envelope({ from = 0.9, to = 0, shape = 'linear' }),\n"
+                        "  }),\n"
+                        "  color = '#9fd8ff',\n"
+                        "}) })"},
     # 2: a dense field behind the text, the text itself untouched
     'oceanic': {'setup': "vim.cmd('Iris background oceanic(speed=0.3, frequency=2.4, intensity=0.7)')"},
     # 3: stars born and dying past the end of every line

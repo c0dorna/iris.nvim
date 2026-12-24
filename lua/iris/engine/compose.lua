@@ -7,7 +7,6 @@ end
 
 local color = require('iris.color')
 local graph_module = require('iris.engine.graph')
-local node_module = require('iris.node')
 
 ---Channels an effect chain applies to, when the base group carries them.
 local CHANNELS = { 'fg', 'bg', 'sp' }
@@ -17,6 +16,25 @@ local CHANNELS = { 'fg', 'bg', 'sp' }
 ---with, so transparency reads as black and carries a flag saying so. An effect
 ---is free to decline the cell instead.
 local NOTHING = { r = 0, g = 0, b = 0 }
+
+---The wirings a binding carries, in order. `graph` is the one-wiring spelling
+---and `graphs` the several-wirings one; both exist because a single effect is
+---the common case and should not have to be written as a list of one.
+---@param binding table
+---@return IrisNode[]
+function M.graphs_of(binding)
+  local node_is = require('iris.node').is
+  local out = {}
+  if binding.graph ~= nil and node_is(binding.graph) then
+    out[#out + 1] = binding.graph
+  end
+  for _, wiring in ipairs(binding.graphs or {}) do
+    if node_is(wiring) then
+      out[#out + 1] = wiring
+    end
+  end
+  return out
+end
 
 ---@param effects { binding: number, effect: IrisEffect, scope: table|nil }[]
 ---@return string
@@ -118,11 +136,11 @@ function M.layer(matched, base, ctx)
     -- A binding may carry a wiring of nodes instead of, or as well as, a list
     -- of effects. Compiling is cached on the node, so this costs once per
     -- distinct wiring rather than once a frame.
-    if binding.graph ~= nil and node_module.is(binding.graph) then
-      local built_ok, compiled = pcall(graph_module.compile, binding.graph)
+    for _, wiring in ipairs(M.graphs_of(binding)) do
+      local built_ok, compiled = pcall(graph_module.compile, wiring)
       if built_ok then
-        graphs[#graphs + 1] = { binding = bi, compiled = compiled, scope = scope, node = binding.graph }
-        graph_keys[#graph_keys + 1] = tostring(binding.graph) .. vim.inspect(scope, { newline = '', indent = '' })
+        graphs[#graphs + 1] = { binding = bi, compiled = compiled, scope = scope, node = wiring }
+        graph_keys[#graph_keys + 1] = tostring(wiring) .. vim.inspect(scope, { newline = '', indent = '' })
         animated = animated or compiled.animated
         spatial_graph = spatial_graph or compiled.reads_position
       else

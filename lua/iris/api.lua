@@ -10,6 +10,7 @@ local const = require('iris.const.error')
 local events = require('iris.const.events')
 local resolve = require('iris.engine.resolve')
 local compose = require('iris.engine.compose')
+local graph_module = require('iris.engine.graph')
 local adapters = require('iris.adapters')
 local scheduler = require('iris.scheduler')
 local state = require('iris.state')
@@ -99,8 +100,40 @@ local BY_BUFFER = { background = true, cells = true, void = true }
 ---@param into table<string, IrisBinding[]>
 ---@return boolean ok False when an effect has nowhere at all to go
 local function route_into(binding, kind, into)
-  local split = {}
-  for _, effect in ipairs(binding.effects) do
+  local split, split_graphs = {}, {}
+
+  -- A wiring routes by whether it reads position: one that does needs
+  -- somewhere with cells, one that does not is a recolor chain and goes
+  -- wherever the binding pointed it.
+  for _, wiring in ipairs(compose.graphs_of(binding)) do
+    local built_ok, compiled = pcall(graph_module.compile, wiring)
+    if not built_ok then
+      error_module.throw(
+        error_module.new(
+          const.code.INVALID_EFFECT,
+          ('%s: %s; binding disabled'):format(
+            kind,
+            tostring(type(compiled) == 'table' and compiled.message or compiled)
+          )
+        )
+      )
+      return false
+    end
+    local route_ok, route = pcall(adapters.route, kind, compiled.reads_position and 'field' or 'recolor')
+    if not route_ok or route == nil then
+      error_module.throw(
+        error_module.new(
+          const.code.INVALID_EFFECT,
+          ('target `%s` cannot express a wiring that reads position; binding disabled'):format(kind)
+        )
+      )
+      return false
+    end
+    split_graphs[route] = split_graphs[route] or {}
+    table.insert(split_graphs[route], wiring)
+  end
+
+  for _, effect in ipairs(binding.effects or {}) do
     local route_ok, route = pcall(adapters.route, kind, effect.kind)
     if not route_ok or route == nil then
       error_module.throw(
@@ -115,9 +148,32 @@ local function route_into(binding, kind, into)
     table.insert(split[route], effect)
   end
 
-  for route, effects in pairs(split) do
+  -- Scope travels with the piece. Without it a binding that said `fg` only
+  -- would lose that the moment it was split across adapters.
+  local function piece(route)
+    return {
+      when = binding.when,
+      target = route,
+      effects = split[route] or {},
+      graphs = split_graphs[route],
+      channels = binding.channels,
+      groups = binding.groups,
+      except = binding.except,
+      priority = binding.priority,
+      origin = binding,
+    }
+  end
+
+  local routes = {}
+  for route in pairs(split) do
+    routes[route] = true
+  end
+  for route in pairs(split_graphs) do
+    routes[route] = true
+  end
+  for route in pairs(routes) do
     into[route] = into[route] or {}
-    table.insert(into[route], { when = binding.when, target = route, effects = effects, origin = binding })
+    table.insert(into[route], piece(route))
   end
   return true
 end
@@ -308,8 +364,11 @@ function M.apply(spec, effects)
     error_module.throw(error_module.new(const.code.INVALID_TARGET, 'apply: needs a target kind, e.g. `window`'))
     return nil
   end
-  if type(spec.effects) ~= 'table' or #spec.effects == 0 then
-    error_module.throw(error_module.new(const.code.INVALID_EFFECT, 'apply: needs a non-empty list of effects'))
+  local wirings = compose.graphs_of(spec)
+  if #wirings == 0 and (type(spec.effects) ~= 'table' or #spec.effects == 0) then
+    error_module.throw(
+      error_module.new(const.code.INVALID_EFFECT, 'apply: needs a wiring of nodes, or a non-empty list of effects')
+    )
     return nil
   end
   local adapter_ok = pcall(adapters.get, spec.target)
@@ -326,7 +385,31 @@ function M.apply(spec, effects)
   -- Refused here rather than on the next frame. A binding that can never
   -- paint would otherwise sit in the applied list reporting itself, and
   -- `:Iris reset` would be the only way to be rid of it.
-  for _, effect in ipairs(spec.effects) do
+  -- A wiring is routed by whether it reads position, which is the same
+  -- question `kind` answers for an effect: one that does needs somewhere with
+  -- cells, one that does not is a recolor chain and goes anywhere.
+  for _, wiring in ipairs(wirings) do
+    local built_ok, compiled = pcall(require('iris.engine.graph').compile, wiring)
+    if not built_ok then
+      error_module.throw(
+        error_module.new(const.code.INVALID_EFFECT, 'apply: ' .. tostring(compiled.message or compiled))
+      )
+      return nil
+    end
+    local kind = compiled.reads_position and 'field' or 'recolor'
+    local route_ok, route = pcall(adapters.route, spec.target, kind)
+    if not route_ok or route == nil then
+      error_module.throw(
+        error_module.new(
+          const.code.INVALID_EFFECT,
+          ('apply: target `%s` cannot express a wiring that reads position'):format(spec.target)
+        )
+      )
+      return nil
+    end
+  end
+
+  for _, effect in ipairs(spec.effects or {}) do
     local route_ok, route = pcall(adapters.route, spec.target, effect.kind)
     if not route_ok or route == nil then
       error_module.throw(
@@ -343,6 +426,8 @@ function M.apply(spec, effects)
     when = spec.when == nil and 'always' or spec.when,
     target = spec.target,
     effects = spec.effects,
+    graph = spec.graph,
+    graphs = spec.graphs,
     channels = spec.channels,
     groups = spec.groups,
     except = spec.except,

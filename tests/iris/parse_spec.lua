@@ -51,21 +51,28 @@ describe('iris.parse.command', function()
 
   it('does not split on a comma inside an argument list', function()
     local parsed = parse.command('cursor rainbow(speed=2, min_saturation=0.8)')
-    assert.equals(1, #parsed.effects)
-    assert.equals(2, parsed.effects[1].params.speed)
-    assert.equals(0.8, parsed.effects[1].params.min_saturation)
+    -- `rainbow` is a wiring now, not an effect, so what comes back is a graph;
+    -- what is being checked is still that one call survived the comma
+    assert.equals(1, #parsed.graphs)
+    assert.equals(0, #parsed.effects)
   end)
 
-  it('accepts a bare effect and falls back to its default', function()
+  it('accepts a bare name and falls back to its default', function()
     local parsed = parse.command('background oceanic')
     assert.equals('background', parsed.target)
-    assert.equals('oceanic', parsed.effects[1].name)
+    assert.equals(1, #parsed.graphs)
+  end)
+
+  it('reads a bare value as the parameter that name is usually tuned by', function()
+    -- `rain(0.004)` has to mean density, or a bare value is a guessing game
+    assert.equals(1, #parse.command('background rain(0.004)').graphs)
+    assert.equals(1, #parse.command('window dim(0.5)').graphs)
   end)
 
   it('surfaces a constructor error as a readable message', function()
-    local parsed, err = parse.command('window rainbow(speed=-4)')
+    local parsed, err = parse.command("window brightness(factor='nope')")
     assert.is_nil(parsed)
-    assert.is_truthy(err:find('speed', 1, true))
+    assert.is_truthy(err:find('factor', 1, true))
   end)
 
   it('rejects an unknown effect and a missing target', function()
@@ -82,10 +89,9 @@ describe('iris.parse booleans', function()
     assert.same({ name = 'galaxy', named = { transparent = true } }, parse.call('galaxy(transparent=true)'))
   end)
 
-  it('builds an effect from a typed boolean', function()
-    local parsed, err = parse.command('void galaxy(density=0.2, transparent=false)')
-    assert.is_nil(err)
-    assert.equals(false, parsed.effects[1].params.transparent)
+  it('reads a typed boolean rather than the word', function()
+    assert.equals(false, parse.call('shape(fade=false)').named.fade)
+    assert.equals(true, parse.call('shape(fade=true)').named.fade)
   end)
 
   it('keeps a quoted true as the word', function()
@@ -107,9 +113,13 @@ describe('iris.parse.complete', function()
     assert.is_true(vim.tbl_contains(parse.complete('Iris group:'), 'group:chrome'))
   end)
 
-  it('offers effects once a target is given', function()
-    assert.is_true(vim.tbl_contains(parse.complete('Iris window '), 'rainbow'))
-    assert.same({ 'rainbow' }, parse.complete('Iris window rain'))
+  it('offers what can be applied once a target is given', function()
+    local out = parse.complete('Iris window ')
+    assert.is_true(vim.tbl_contains(out, 'rainbow'))
+    assert.is_true(vim.tbl_contains(out, 'brightness'))
+    -- recipes complete beside the pure transforms, since both are typed here
+    assert.is_true(vim.tbl_contains(out, 'rain'))
+    assert.same({ 'rain', 'rainbow' }, parse.complete('Iris window rain'))
   end)
 
   -- Every parameter of an effect is reachable by Tab from inside its brackets,
@@ -125,13 +135,13 @@ describe('iris.parse.complete', function()
   -- two words back, so the whole line decides the context.
   it('keeps offering parameters after a comma', function()
     local out = parse.complete('Iris window rainbow(speed=2, ')
-    assert.is_true(vim.tbl_contains(out, 'strength='))
-    assert.same({ 'strength=' }, parse.complete('Iris window rainbow(speed=2, stre'))
+    assert.is_true(vim.tbl_contains(out, 'min_saturation='))
+    assert.same({ 'min_saturation=' }, parse.complete('Iris window rainbow(speed=2, min_s'))
   end)
 
-  it('offers the shared parameters of a position-driven effect', function()
+  it('offers every parameter of a recipe', function()
     local out = parse.complete('Iris background oceanic(')
-    for _, param in ipairs({ 'oceanic(blend=', 'oceanic(alpha=', 'oceanic(transparent=', 'oceanic(frequency=' }) do
+    for _, param in ipairs({ 'oceanic(frequency=', 'oceanic(intensity=', 'oceanic(speed=', 'oceanic(color=' }) do
       assert.is_true(vim.tbl_contains(out, param), param .. ' should be offered')
     end
   end)

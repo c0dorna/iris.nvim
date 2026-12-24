@@ -30,6 +30,39 @@ is unbounded rather than wrapped, so there is no seam where the cycle restarts.
 
 </details>
 
+<details>
+<summary><b>A speckle you can still read through</b></summary>
+
+![background speckle](.github/assets/speckle.gif)
+
+```vim
+:Iris background galaxy(density=0.05, color='#3f4a5c')
+```
+
+`galaxy` is not an effect iris has; it is a wiring it knows, of `scatter` into
+`shape` into `colorize`. Points are born somewhere, burn, die and are drawn
+again elsewhere, so no cell stays lit. Giving it a colour near the pane's own
+background is what keeps it from fighting the text, and `background` rather
+than `void` lets it touch the cells characters occupy too.
+
+</details>
+
+<details>
+<summary><b>Television static</b></summary>
+
+![void static](.github/assets/tvstatic.gif)
+
+```vim
+:Iris void static(amount=0.25)
+```
+
+The same three nodes as the speckle with one input changed: `noise` set to
+`white`, which interpolates nothing, so every cell is independent. `amount` is
+how much of the top of the noise is kept, and the rest contributes nothing and
+says so, which is what leaves the quiet cells as the theme left them.
+
+</details>
+
 ## Why it exists
 
 The immediate need was proportional dimming of unfocused windows that survives
@@ -293,6 +326,101 @@ reports once, rather than corrupting the frame or spamming every tick.
 
 Effects receive time through `ctx.time` and must never read a clock themselves.
 That is what makes every animation deterministic and testable without a timer.
+
+## Composing effects
+
+**iris ships pieces, not effects.** A look is a wiring of small nodes, each
+doing one thing, and wiring is nesting:
+
+```lua
+local n = require('iris.node')
+
+require('iris').apply({
+  target = 'background',
+  graph = n.colorize({
+    of = n.shape({
+      at = n.loop({ of = n.scatter({ density = 0.003 }), times = 3, delay = 0.2 }),
+      kind = 'ring',
+      radius = n.envelope({ from = 0.4, to = 5, shape = 'ease_out' }),
+      fade = n.envelope({ from = 0.9, to = 0 }),
+    }),
+    color = '#9fd8ff',
+  }),
+})
+```
+
+That is rain. Change `kind` to `dot` and drop the `loop` and it is a starfield.
+Change `scatter` to `threshold` over a `noise` and the same shapes land on the
+structure of the noise instead of at random. None of those needed new code.
+
+### The pieces
+
+| Family | Nodes |
+|---|---|
+| Sources | `noise`, `gradient`, `wave`, `time`, `cell`, `under`, `constant` |
+| Fields | `curve`, `math`, `warp`, `envelope` |
+| Points | `scatter`, `threshold`, `loop`, `shape`, `noise_at` |
+| Colour | `colorize`, `mix`, `blend`, `hue`, `saturation`, `brightness`, `temperature`, `toward` |
+
+### What travels along a wire
+
+`number`, `color`, `field` (a scalar per cell), `points` (a sparse set of hits,
+each carrying its own age), `paint` (what a binding must end in), and `fn`, for
+the ports that take a function rather than a value.
+
+A port that takes a field also takes a number, because a constant is a field
+that ignores position. The reverse does not hold: a port asking for one value
+for the whole frame will not accept one that varies per cell, since it would
+quietly use whichever cell was read first.
+
+An input may be a function where the node says so. `shape`'s `radius` and
+`fade` are called with each hit's own age, which is how one ring grows while
+another is already fading.
+
+A wiring must end in a colour. Hand a field to `colorize` or `blend` first, or
+iris says so by name rather than painting something surprising.
+
+### Recipes
+
+Common looks, each a wiring of the above and nothing more:
+
+```lua
+local r = require('iris.recipes')
+
+r.galaxy({ density = 0.05, color = '#3f4a5c' })
+r.oceanic({ frequency = 2.4, intensity = 0.7 })
+r.solar({ scale = 2.2 })
+r.rain({ density = 0.003 })
+r.static({ amount = 0.25 })
+r.glint({ speed = 0.3 })
+r.rainbow({ speed = 0.5 })
+r.dim({ factor = 0.6 })
+```
+
+They are examples as much as shortcuts: reading one shows which pieces make
+that look, and copying its body is the intended way to make your own. Every one
+is reachable from the command line too, where a bare value sets the parameter
+you would expect:
+
+```vim
+:Iris background rain(0.004)
+:Iris void static(amount=0.3)
+:Iris window rainbow(speed=0.4), dim(0.7)
+```
+
+### Why this shape
+
+A node graph costs nothing per frame that a hand-written effect did not. A
+wiring is compiled once, not per frame: the tree is flattened into an
+evaluation order, every wire type checked, and cycles caught, with a mismatch
+reported once naming the node, the port and what it got.
+
+Fields come in two kinds behind one accessor. Procedural ones (`noise`,
+`gradient`, `wave`) are computed where they are read. Materialized ones
+(`shape`, `loop`) are rasterized into a sparse table once per frame, because
+asking every cell which hits are near it costs cells times hits: an 84x24 pane
+with 200 hits is 400k distance checks a frame, against roughly 5,600 writes for
+scattering the same scene, after which reading a cell is one lookup.
 
 ## Conditions
 

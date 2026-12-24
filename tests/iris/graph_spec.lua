@@ -219,6 +219,22 @@ describe('iris.recipes', function()
     end
   end)
 
+  it('lists a parameter set that matches what each recipe actually reads', function()
+    -- `params` is written out for completion rather than derived, so this is
+    -- what stops it drifting from the defaults inside each function.
+    for _, name in ipairs(recipes.names()) do
+      local listed = recipes.params[name]
+      assert.is_not_nil(listed, name .. ' has no parameters listed')
+      for _, key in ipairs(listed) do
+        local tweaked = recipes[name]({ [key] = nil })
+        assert.is_true(n.is(tweaked), name .. ' broke on ' .. key)
+      end
+      -- a name it does not take must not be listed
+      local ok = pcall(recipes[name], { __nope = 1 })
+      assert.is_true(ok, name .. ' rejected an unknown option, so params cannot be checked')
+    end
+  end)
+
   it('holds still when its speed is zero', function()
     assert.is_false(graph.compile(recipes.dim()).animated)
     assert.is_false(graph.compile(recipes.galaxy({ speed = 0 })).animated)
