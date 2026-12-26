@@ -183,6 +183,31 @@ frames compounds, and a set that stops matching is put back exactly as it was.
 paints its own groups: pointing `chrome` at Neovim's alone makes it look like
 it does nothing to anyone running one.
 
+                                                        *iris-patterns*
+A target can be a piece of text rather than a place. A named pattern is
+addressable as `match:{key}`, so one word can carry one effect and another
+word a different one: >lua
+    require('iris').setup({
+      patterns = {
+        todo = { pattern = '%f[%w]TODO%f[%W]', extensions = { 'lua', 'md' } },
+        url = { pattern = 'https?://%S+' },
+      },
+      bindings = {
+        { when = 'always', target = 'match:todo',
+          graph = require('iris.recipes').rainbow({ speed = 0.4 }) },
+      },
+    })
+<
+The pattern is an ordinary Lua pattern; `%f[%w]word%f[%W]` is the whole-word
+form, and a rule may be a bare string when it applies everywhere.
+
+`extensions` and `filetypes` narrow where a rule speaks. `ignore_case` folds
+the line and deliberately not the pattern: lowercasing a Lua pattern rewrites
+`%W` as `%w` and inverts the class, so write the pattern in lower case.
+
+Matches never overlap, and a pattern that can match the empty string is
+stepped past rather than refused. iris ships no patterns.
+
 ==============================================================================
 5. EFFECTS                                                       *iris-effects*
 

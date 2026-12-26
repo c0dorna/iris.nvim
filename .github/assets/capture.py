@@ -432,6 +432,27 @@ SCENES = {
                      31: "vim.api.nvim_feedkeys("
                          "vim.api.nvim_replace_termcodes('<Esc>', true, false, true), 'n', false)"}},
 
+    # four words, four effects, each reaching only the word it names
+    'words': {'before': "vim.cmd('edit ' .. vim.fn.getcwd() .. '/.github/assets/demo.lua') "
+                        "vim.cmd('normal! 1G')",
+              'setup': "local n, r = require('iris.node'), require('iris.recipes')\n"
+                       "local function word(w) return "
+                       "{ pattern = '%f[%w]' .. w .. '%f[%W]', extensions = { 'lua' } } end\n"
+                       "require('iris').setup({\n"
+                       "  patterns = {\n"
+                       "    static = word('static'), rainbow = word('rainbow'),\n"
+                       "    ember = word('ember'), drift = word('drift'),\n"
+                       "  },\n"
+                       "  bindings = {\n"
+                       "    { when = 'always', target = 'match:static', graph = r.static({ amount = 0.9, speed = 11 }) },\n"
+                       "    { when = 'always', target = 'match:rainbow', graph = r.rainbow({ speed = 0.6, min_saturation = 0.8 }) },\n"
+                       "    { when = 'always', target = 'match:ember',\n"
+                       "      graph = n.colorize({ of = n.noise({ scale = 26, speed = 1.4 }), color = '#ff7a2f' }) },\n"
+                       "    { when = 'always', target = 'match:drift', graph = r.oceanic({ frequency = 9, speed = 0.9, intensity = 0.9,\n"
+                       "      color = '#7fd4ff' }) },\n"
+                       "  },\n"
+                       "})"},
+
     # the vocabulary written out, rather than reached through a recipe
     'wiring': {'setup': "local iris, n = require('iris'), require('iris.node')\n"
                         "iris.apply({ target = 'background', graph = n.colorize({\n"

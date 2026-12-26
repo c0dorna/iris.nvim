@@ -26,6 +26,11 @@ end
 ---@return IrisConfig
 local function build_defaults()
   return {
+    -- Named text patterns, each addressed as `match:<key>`, so one word can
+    -- carry one effect and another word a different one. iris ships none:
+    -- what counts as worth highlighting is nobody else's call.
+    --   patterns = { todo = { pattern = '%f[%w]TODO%f[%W]', extensions = { 'lua' } } }
+    patterns = {},
     enabled = true,
     fps = 30,
     quantize = 64,

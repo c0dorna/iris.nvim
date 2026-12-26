@@ -26,6 +26,9 @@ function M.get(kind)
   if adapter == nil and require('iris.adapters.groups').key_of(kind) ~= nil then
     adapter = registry.groups
   end
+  if adapter == nil and require('iris.match').key_of(kind) ~= nil then
+    adapter = registry.matches
+  end
   if adapter == nil then
     error(error_module.new(const.code.INVALID_TARGET, 'no adapter for target kind: ' .. vim.inspect(kind)))
   end
@@ -85,10 +88,13 @@ end
 ---@return string[]
 function M.kinds()
   local kinds = { 'window', 'background', 'cells', 'void', 'chrome', 'cursor' }
-  local keys = vim.tbl_keys((require('iris.config').options or {}).groups or {})
-  table.sort(keys)
-  for _, key in ipairs(keys) do
-    kinds[#kinds + 1] = 'group:' .. key
+  local options = require('iris.config').options or {}
+  for prefix, declared in pairs({ ['group:'] = options.groups, ['match:'] = options.patterns }) do
+    local keys = vim.tbl_keys(declared or {})
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+      kinds[#kinds + 1] = prefix .. key
+    end
   end
   return kinds
 end
@@ -99,6 +105,7 @@ M.register('cells', require('iris.adapters.cells'))
 M.register('void', require('iris.adapters.void'))
 M.register('chrome', require('iris.adapters.chrome'))
 M.register('groups', require('iris.adapters.groups'))
+M.register('matches', require('iris.adapters.matches'))
 M.register('cursor', require('iris.adapters.cursor'))
 
 return M

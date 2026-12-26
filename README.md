@@ -149,6 +149,47 @@ highlight group, so `groups` would have nothing to match against.
 </details>
 
 <details>
+<summary><b>Four words, four effects</b></summary>
+
+![pattern targets](.github/assets/words.gif)
+
+```lua
+local n, r = require('iris.node'), require('iris.recipes')
+
+local function word(w)
+  return { pattern = '%f[%w]' .. w .. '%f[%W]', extensions = { 'lua' } }
+end
+
+require('iris').setup({
+  patterns = {
+    static = word('static'), rainbow = word('rainbow'),
+    ember = word('ember'), drift = word('drift'),
+  },
+  bindings = {
+    { when = 'always', target = 'match:static', graph = r.static({ amount = 0.9, speed = 11 }) },
+    { when = 'always', target = 'match:rainbow', graph = r.rainbow({ speed = 0.6, min_saturation = 0.8 }) },
+    { when = 'always', target = 'match:ember',
+      graph = n.colorize({ of = n.noise({ scale = 26, speed = 1.4 }), color = '#ff7a2f' }) },
+    { when = 'always', target = 'match:drift',
+      graph = r.oceanic({ frequency = 9, speed = 0.9, intensity = 0.9, color = '#7fd4ff' }) },
+  },
+})
+```
+
+A target can be a piece of text rather than a place. Each named pattern is
+addressable as `match:<key>`, so a different word carries a different effect:
+television static on one, a hue cycle on another, a warm flicker on a third,
+wavefronts crossing the fourth.
+
+`extensions` and `filetypes` gate a rule, since the same word rarely means the
+same thing in Lua as in Markdown. The pattern is an ordinary Lua pattern, and
+`%f[%w]word%f[%W]` is the whole-word form; `ignore_case` folds the line and
+deliberately not the pattern, because lowercasing one would rewrite `%W` as
+`%w` and invert the class.
+
+</details>
+
+<details>
 <summary><b>A burst that fires once and clears itself</b></summary>
 
 ![insert mode burst](.github/assets/burst.gif)
@@ -368,6 +409,39 @@ focused one shows.
 The painted region is the lines the panes display, not the range they span: two
 panes scrolled a thousand lines apart are two thin bands, and a closed fold
 hides what is inside it rather than being painted line by line.
+
+### Pattern targets
+
+**A target can be a piece of text rather than a place.** A named pattern is
+addressable as `match:<key>`, so one word can carry one effect and another
+word a different one:
+
+```lua
+require('iris').setup({
+  patterns = {
+    todo = { pattern = '%f[%w]TODO%f[%W]', extensions = { 'lua', 'md' } },
+    url = { pattern = 'https?://%S+' },
+  },
+  bindings = {
+    { when = 'always', target = 'match:todo', graph = require('iris.recipes').rainbow({ speed = 0.4 }) },
+  },
+})
+```
+
+The pattern is an ordinary Lua pattern. `%f[%w]word%f[%W]` is the whole-word
+form. A rule may be written as a bare string when it applies everywhere.
+
+`extensions` and `filetypes` narrow where a rule speaks, because the same word
+rarely means the same thing in two languages. `ignore_case` folds the line and
+deliberately not the pattern: lowercasing a Lua pattern would rewrite `%W` as
+`%w` and quietly invert the class, so write the pattern in lower case when you
+use it.
+
+Matches never overlap: the search resumes past the end of each one, the way a
+reader would. A pattern that can match the empty string is stepped past rather
+than refused, so a stray `%s*` costs you a frame's work and not the editor.
+
+iris ships no patterns. What is worth highlighting is not its call.
 
 ### Named group sets
 
