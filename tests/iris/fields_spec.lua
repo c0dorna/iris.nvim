@@ -139,8 +139,11 @@ describe('iris field pieces', function()
     -- reason both kinds exist.
     local function roughness(kind)
       local node = n.noise({ kind = kind })
-      local field =
-        node.spec.eval(node, ctx(0), { kind = kind, scale = 4, octaves = 3, speed = 0, drift = 0, seed = 0 })
+      local field = node.spec.eval(
+        node,
+        ctx(0),
+        { kind = kind, scale = 4, octaves = 3, speed = 0, drift = 0, seed = 0, offset_x = 0, offset_y = 0 }
+      )
       local total = 0
       for col = 1, 79 do
         total = total + math.abs(field.at(5, col) - field.at(5, col + 1))

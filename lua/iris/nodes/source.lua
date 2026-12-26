@@ -30,6 +30,11 @@ node.register({
     speed = { types = { 'number' }, default = 0 },
     drift = { types = { 'number' }, default = 0 },
     seed = { types = { 'number' }, default = 0 },
+    -- Where the field is read from, in pattern units. `speed` and `drift`
+    -- pan it with the clock; these pan it with anything, which is how a
+    -- burst makes smoke climb on its own age rather than on the time of day.
+    offset_x = { types = { 'number' }, default = 0 },
+    offset_y = { types = { 'number' }, default = 0 },
   },
   outputs = { out = 'field' },
   reads_position = true,
@@ -49,8 +54,8 @@ node.register({
     end
     local octs = kind == 'value' and 1 or octaves
     return value.of(function(row, col)
-      local x = (col - 1) / REFERENCE * scale + drift + seed
-      local y = (row - 1) / REFERENCE * scale * ASPECT + t
+      local x = (col - 1) / REFERENCE * scale + drift + seed + inputs.offset_x
+      local y = (row - 1) / REFERENCE * scale * ASPECT + t + inputs.offset_y
       return noise.fbm(x, y, octs)
     end)
   end,
@@ -177,6 +182,26 @@ node.register({
       width = value.const(ctx.width),
       height = value.const(ctx.height),
     }
+  end,
+})
+
+node.register({
+  name = 'since',
+  inputs = {
+    -- The age mapped onto a range, so it can drive a port that wants a plain
+    -- number: how far a field has climbed, how wide something has opened.
+    from = { types = { 'number' }, default = 0 },
+    to = { types = { 'number' }, default = 1 },
+  },
+  outputs = { out = 'number' },
+  -- A burst is only ever asked for while it is burning, so this always
+  -- varies: without it the scheduler would stop the timer mid-flight.
+  animated = true,
+  eval = function(_, ctx, inputs)
+    -- 0 at the moment the binding fired, 1 at the end of its life, and 0 for
+    -- a binding that has no `once` and therefore never ends.
+    local age = ctx.age or 0
+    return value.const(inputs.from + (inputs.to - inputs.from) * age)
   end,
 })
 

@@ -64,6 +64,12 @@ end
 ---@type IrisBinding[]
 M.transient = {}
 
+---When each one-shot binding last fired, keyed by the binding itself. Lives
+---here rather than on the binding because a config binding is the user's
+---table and iris does not write to it.
+---@type table<table, { start: number }>
+local lifetimes = {}
+
 ---Config bindings followed by transient ones. Transient bindings come last so
 ---their recolor effects apply last, which is what reads as "on top" when you
 ---are trying something out over an existing binding.
@@ -192,6 +198,11 @@ function M.refresh()
   ---@param kind string
   ---@param target IrisTarget
   ---@param bindings IrisBinding[]|nil
+  ---How far through its life each one-shot binding is, refilled per target.
+  ---Declared before `realize` closes over it: declared after, the name inside
+  ---`realize` is a global, every age reads as nil, and a burst never burns.
+  local ages = {}
+
   local function realize(kind, target, bindings)
     local adapter_ok, adapter_or_err = pcall(adapters.get, kind)
     if not adapter_ok then
@@ -201,7 +212,8 @@ function M.refresh()
       if bindings == nil then
         adapter_or_err.clear(target)
       else
-        local layer = compose.layer(bindings, base_lookup, { time = scheduler.now(), phase = 0, target = target })
+        local layer =
+          compose.layer(bindings, base_lookup, { time = scheduler.now(), phase = 0, target = target, ages = ages })
         adapter_or_err.realize(target, layer)
         animating = animating or layer.animated
         contain_effect_failures(layer, bindings)
@@ -225,7 +237,14 @@ function M.refresh()
   local per_buffer = {}
 
   for _, base_target in ipairs(state.window_targets()) do
-    local matched = enabled and resolve.resolve(all_bindings(), state.target_state(base_target)) or {}
+    ages = {}
+    local matched = enabled
+        and resolve.resolve(all_bindings(), state.target_state(base_target), {
+          now = scheduler.now(),
+          memory = lifetimes,
+          ages = ages,
+        })
+      or {}
 
     -- A binding is realized by whichever adapter can express each of its
     -- effects, and any kind that stops matching gets cleared, so removing a

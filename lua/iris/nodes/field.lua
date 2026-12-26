@@ -133,8 +133,13 @@ node.register({
   },
   -- An envelope with no `of` is a function of age, for the ports that hand one
   -- in: `shape`'s radius and fade call it with each hit's own age. Given `of`
-  -- it is an ordinary field instead, so the same node serves both.
-  outputs = { out = 'fn' },
+  -- it is an ordinary field instead, so the same node serves both, and says
+  -- which it is rather than always claiming the first.
+  outputs = {
+    out = function(args)
+      return args.of ~= nil and 'field' or 'fn'
+    end,
+  },
   eval = function(_, _, inputs)
     local from, to, curve = inputs.from, inputs.to, SHAPES[inputs.shape]
     local map = function(t)

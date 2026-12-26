@@ -234,8 +234,12 @@ describe('iris.recipes', function()
   end)
 
   it('paints something, and something different a moment later', function()
+    -- `dim` does not move at all, and `smoke` moves with a binding's age
+    -- rather than with the clock, so neither is judged by this. Both are
+    -- covered where their own driver is: `lifetime_spec` for smoke.
+    local time_driven = { dim = false, smoke = false }
     for _, name in ipairs(recipes.names()) do
-      if name ~= 'dim' then
+      if time_driven[name] ~= false then
         local compiled = graph.compile(recipes[name]())
         local first = graph.run(compiled, ctx(0))
         local later = graph.run(compiled, ctx(1.3))

@@ -148,7 +148,7 @@ function M.compile(root)
   end
 
   local compiled = flatten(root)
-  local out = root.spec.outputs[compiled.port]
+  local out = node.output_type(root, compiled.port)
   if out ~= 'paint' and out ~= 'color' then
     fail(
       ('a binding has to end in a colour; `%s` outputs %s. Give it to `colorize` or `blend` first.'):format(

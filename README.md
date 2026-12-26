@@ -149,6 +149,35 @@ highlight group, so `groups` would have nothing to match against.
 </details>
 
 <details>
+<summary><b>A burst that fires once and clears itself</b></summary>
+
+![insert mode burst](.github/assets/burst.gif)
+
+```lua
+local n, r = require('iris.node'), require('iris.recipes')
+
+require('iris').setup({
+  bindings = {
+    { when = 'mode:i', once = 1.0, target = 'background', graph = r.smoke() },
+    { when = 'mode:i', target = 'window',
+      graph = n.toward({ to = '#2f5f8a', amount = 0.16 }) },
+  },
+})
+```
+
+`once` makes a binding fire rather than hold: it runs for that many seconds
+from the moment its condition becomes true and then stops, even though the
+condition still does. It re-arms the next time the condition rises. Two
+bindings on the same condition give you a burst that says something changed
+and a quiet one that stays to say it is still true.
+
+Everything in the smoke is driven by `since`, the binding's own age rather
+than the clock: the noise is read from further up as the burst runs, which is
+what makes it climb, and the coverage swells and clears inside one life.
+
+</details>
+
+<details>
 <summary><b>Rain, wired by hand</b></summary>
 
 ![hand-wired rain](.github/assets/wiring.gif)

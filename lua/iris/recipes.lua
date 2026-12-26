@@ -141,6 +141,38 @@ function M.glint(opts)
   })
 end
 
+---A burst of smoke that climbs and clears, for a binding with a lifetime.
+---
+---Everything here is driven by `since`, the binding's own age, not by the
+---clock: the field is read from further up as the burst runs, so the smoke
+---rises, and the coverage swells and falls inside one life. Give it to a
+---binding with `once` and it fires on the condition's rising edge and is gone
+---when its time is up.
+---@param opts? { color: string, scale: number, rise: number, strength: number, open: number }
+---@return IrisNode
+function M.smoke(opts)
+  local o = with(opts, { color = '#9fb0c4', scale = 5.2, rise = 3.4, strength = 0.95, open = 0.68 })
+  local age = n.since()
+  return n.colorize({
+    of = n.math({
+      a = n.curve({
+        of = n.noise({
+          scale = o.scale,
+          octaves = 3,
+          -- reading the field from further up as the burst runs is what
+          -- makes it climb
+          offset_y = n.since({ to = o.rise }),
+        }),
+        from = 1 - o.open,
+      }),
+      -- swells fast and clears slower, so it reads as a puff rather than a pulse
+      b = n.math({ a = n.envelope({ of = age, shape = 'spike' }), b = o.strength, op = 'mul' }),
+      op = 'mul',
+    }),
+    color = o.color,
+  })
+end
+
 ---Dimming that survives a transparent background, which is where iris started.
 ---@param opts? { factor: number }
 ---@return IrisNode
@@ -159,6 +191,7 @@ M.params = {
   oceanic = { 'color', 'frequency', 'intensity', 'speed' },
   rain = { 'color', 'density', 'rings', 'speed', 'strength' },
   rainbow = { 'min_saturation', 'speed' },
+  smoke = { 'color', 'open', 'rise', 'scale', 'strength' },
   solar = { 'color', 'intensity', 'scale', 'speed' },
   static = { 'amount', 'color', 'speed' },
 }

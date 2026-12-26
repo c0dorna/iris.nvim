@@ -139,7 +139,8 @@ function M.layer(matched, base, ctx)
     for _, wiring in ipairs(M.graphs_of(binding)) do
       local built_ok, compiled = pcall(graph_module.compile, wiring)
       if built_ok then
-        graphs[#graphs + 1] = { binding = bi, compiled = compiled, scope = scope, node = wiring }
+        graphs[#graphs + 1] =
+          { binding = bi, compiled = compiled, scope = scope, node = wiring, origin = binding.origin or binding }
         graph_keys[#graph_keys + 1] = tostring(wiring) .. vim.inspect(scope, { newline = '', indent = '' })
         animated = animated or compiled.animated
         spatial_graph = spatial_graph or compiled.reads_position
@@ -241,8 +242,9 @@ function M.layer(matched, base, ctx)
   local probe = { color = NOTHING, transparent = true }
   local graph_ctx = nil
 
+  ---@param age number 0..1 through a one-shot binding's life, 0 otherwise
   ---@return table
-  local function graph_context()
+  local function graph_context(age)
     if graph_ctx == nil then
       local viewport = (ctx.target and ctx.target.viewport) or {}
       graph_ctx = {
@@ -258,7 +260,9 @@ function M.layer(matched, base, ctx)
         end,
       }
     end
-    return graph_ctx
+    -- Age belongs to the binding, not the frame, so each graph gets its own
+    -- view of the shared context rather than the last one setting it for all.
+    return setmetatable({ age = age or 0 }, { __index = graph_ctx })
   end
 
   ---Every compiled graph, run once for this frame. A graph that fails to
@@ -268,7 +272,7 @@ function M.layer(matched, base, ctx)
     if layer._graphs == nil then
       layer._graphs = {}
       for _, g in ipairs(graphs) do
-        local run_ok, result = pcall(graph_module.run, g.compiled, graph_context())
+        local run_ok, result = pcall(graph_module.run, g.compiled, graph_context((ctx.ages or {})[g.origin]))
         if run_ok then
           layer._graphs[#layer._graphs + 1] = { result = result, entry = g }
         else

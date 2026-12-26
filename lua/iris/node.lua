@@ -87,6 +87,22 @@ end
 ---Whether a value satisfies a port that accepts `types`. A node is accepted
 ---when the port takes the type that node outputs; the graph compiler does the
 ---precise check, since only it knows which output is being read.
+---What a node reference actually carries on a port.
+---
+---An output type may depend on the arguments: `envelope` hands back a
+---function of age when nothing drives it and a field when something does, and
+---declaring one of those always made the other a lie the compiler believed.
+---@param ref IrisNode
+---@param port? string
+---@return string|nil
+function M.output_type(ref, port)
+  local declared = ref.spec.outputs[port or ref.port or 'out']
+  if type(declared) == 'function' then
+    return declared(ref.args)
+  end
+  return declared
+end
+
 ---@param value any
 ---@param port IrisPort
 ---@return boolean
@@ -94,7 +110,7 @@ end
 function M.accepts(value, port)
   local types = port.types
   if M.is(value) then
-    local out = value.spec.outputs.out
+    local out = M.output_type(value)
     if out == nil then
       return false, ('`%s` has no default output; name one with `node:out(...)`'):format(value.spec.name)
     end

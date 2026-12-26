@@ -420,6 +420,18 @@ SCENES = {
     # the same wiring as the speckle, on the cells instead: foreground, not background
     'cells': {'setup': "vim.cmd([[Iris cells galaxy(density=0.5, speed=0.8, color='#ffd27a')]])"},
 
+    # a binding with a lifetime: fires on entering insert, clears itself, and
+    # leaves a quieter one behind to say the mode is still on
+    'burst': {'setup': "local n, r = require('iris.node'), require('iris.recipes')\n"
+                       "require('iris').setup({ bindings = {\n"
+                       "  { when = 'mode:i', once = 1.0, target = 'background', graph = r.smoke() },\n"
+                       "  { when = 'mode:i', target = 'window',\n"
+                       "    graph = n.toward({ to = '#2f5f8a', amount = 0.16 }) },\n"
+                       "} })",
+              'at': {5: "vim.api.nvim_feedkeys('i', 'n', false)",
+                     31: "vim.api.nvim_feedkeys("
+                         "vim.api.nvim_replace_termcodes('<Esc>', true, false, true), 'n', false)"}},
+
     # the vocabulary written out, rather than reached through a recipe
     'wiring': {'setup': "local iris, n = require('iris'), require('iris.node')\n"
                         "iris.apply({ target = 'background', graph = n.colorize({\n"
