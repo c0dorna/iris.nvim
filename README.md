@@ -1,4 +1,4 @@
-# iris.nvim
+# <img src=".github/assets/iris.png" height="120" align="center" alt=""> iris.nvim
 
 Composable visual effects for Neovim, applied to configurable targets under
 configurable conditions. "Dim the pane that is out of focus" and "cycle a
