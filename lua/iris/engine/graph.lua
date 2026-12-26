@@ -125,7 +125,14 @@ end
 ---@param n IrisNode
 ---@return boolean
 local function positional(n)
-  return n.spec.reads_position == true
+  local flag = n.spec.reads_position
+  -- A node may read position only for some arguments: a wave of zero
+  -- frequency is the same everywhere, and calling it positional routes a
+  -- binding to a target with cells, where group scope cannot mean anything.
+  if type(flag) == 'function' then
+    return flag(n.args) == true
+  end
+  return flag == true
 end
 
 ---Compiles a wiring. Safe to call repeatedly: the result is cached on the root

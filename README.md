@@ -10,9 +10,33 @@ rainbow. Both halves of the plugin.
 
 ## Examples
 
-Recorded from a real Neovim session: the frames come from Neovim's own
-render output, so what you see is what it drew. More land here as they are
-built.
+Seven things iris does, each with the exact code that produced the recording.
+Every clip is a real Neovim session: the frames come from Neovim's own render
+output, so what you see is what it drew. No two show the same mechanism.
+
+<details>
+<summary><b>Dim the pane you are not in</b></summary>
+
+![unfocused dimming](.github/assets/dim.png)
+
+```lua
+local n = require('iris.node')
+
+require('iris').setup({
+  bindings = {
+    { when = 'unfocused', target = 'window',
+      graph = n.brightness({ factor = 0.45, color = n.saturation({ factor = 0.6 }) }) },
+  },
+})
+```
+
+The effect iris was written for. Two pieces chained, saturation first and
+brightness over what it produced. Both scale rather than subtract, which is
+why the dimmed pane keeps its relationships instead of crushing toward black,
+and why a transparent background stays transparent rather than turning into a
+hole in the wallpaper.
+
+</details>
 
 <details>
 <summary><b>A rainbow through every group in the pane</b></summary>
@@ -23,10 +47,10 @@ built.
 :Iris window rainbow(speed=0.42)
 ```
 
-One recolor chain applied to the `window` target, so every highlight group the
-pane resolves rotates together and keeps its relationships: comments stay
-dimmer than keywords, the statusline stays darker than the text. The rotation
-is unbounded rather than wrapped, so there is no seam where the cycle restarts.
+The same kind of chain, animated: a hue shift driven by the clock. Every
+highlight group the pane resolves rotates together and keeps its relationships,
+so comments stay dimmer than keywords. The clock is left unbounded rather than
+wrapped, which is what keeps the cycle from showing a seam once a turn.
 
 </details>
 
@@ -39,27 +63,107 @@ is unbounded rather than wrapped, so there is no seam where the cycle restarts.
 :Iris background galaxy(density=0.05, color='#3f4a5c')
 ```
 
-`galaxy` is not an effect iris has; it is a wiring it knows, of `scatter` into
-`shape` into `colorize`. Points are born somewhere, burn, die and are drawn
-again elsewhere, so no cell stays lit. Giving it a colour near the pane's own
-background is what keeps it from fighting the text, and `background` rather
-than `void` lets it touch the cells characters occupy too.
+Not an effect iris has; a wiring it knows, of `scatter` into `shape` into
+`colorize`. Points are born somewhere, burn, die and are drawn again
+elsewhere, so no cell stays lit. A colour near the pane's own background is
+what keeps it from fighting the text.
 
 </details>
 
 <details>
-<summary><b>Television static</b></summary>
+<summary><b>The same wiring, writing the other channel</b></summary>
 
-![void static](.github/assets/tvstatic.gif)
+![cells speckle](.github/assets/cells.gif)
 
 ```vim
-:Iris void static(amount=0.25)
+:Iris cells galaxy(density=0.5, speed=0.8, color='#ffd27a')
 ```
 
-The same three nodes as the speckle with one input changed: `noise` set to
-`white`, which interpolates nothing, so every cell is independent. `amount` is
-how much of the top of the noise is kept, and the rest contributes nothing and
-says so, which is what leaves the quiet cells as the theme left them.
+Identical wiring, one word different. `cells` is every cell a character
+occupies and it writes the foreground, so the characters light up instead of
+the space behind them. A target decides which cells are touched and which
+channel is written; it never decides which effects are allowed.
+
+</details>
+
+<details>
+<summary><b>Wavefronts that bend</b></summary>
+
+![background oceanic](.github/assets/oceanic.gif)
+
+```vim
+:Iris background oceanic(frequency=2.2, intensity=0.55, speed=0.25, color='#2f3a4d')
+```
+
+A `wave` put through `warp`, displaced by noise so the fronts bend and break
+instead of marching as clean stripes. In the troughs it contributes nothing
+and says so, so the calm parts keep the theme's own background rather than a
+near-black wash. `frequency` is crests per 100 columns, so the swell keeps its
+size whatever shape the window is.
+
+</details>
+
+<details>
+<summary><b>Only the comments</b></summary>
+
+![scoped to comments](.github/assets/comments.gif)
+
+```lua
+local iris, n = require('iris'), require('iris.node')
+
+iris.apply({
+  target = 'window',
+  groups = { 'Comment', '@comment*' },
+  graph = n.toward({
+    to = '#5dffb1',
+    amount = n.wave({ axis = 'x', frequency = 0, speed = 0.35 }),
+  }),
+})
+```
+
+Scope: one kind of thing moves and nothing else does, not the code, not the
+background, not the statusline. An entry ending in `*` matches by prefix, so a
+whole family of treesitter captures is addressable without listing it.
+
+A wave of zero frequency is the same at every cell, which makes it a pure
+oscillator in time rather than a pattern in space. That matters: a wiring that
+reads position has to be painted onto cells, and a cell belongs to no
+highlight group, so `groups` would have nothing to match against.
+
+</details>
+
+<details>
+<summary><b>Rain, wired by hand</b></summary>
+
+![hand-wired rain](.github/assets/wiring.gif)
+
+```lua
+local iris, n = require('iris'), require('iris.node')
+
+iris.apply({ target = 'background', graph = n.colorize({
+  of = n.curve({
+    of = n.shape({
+      at = n.loop({ of = n.scatter({ density = 0.0035, speed = 0.7 }),
+                    times = 3, delay = 0.2, decay = 0.55 }),
+      kind = 'ring', thickness = 0.28,
+      radius = n.envelope({ from = 0.5, to = 5.5, shape = 'ease_out' }),
+      fade = n.envelope({ from = 0.9, to = 0 }),
+    }),
+    to = 0.5,
+  }),
+  color = '#9fd8ff',
+}) })
+```
+
+No recipe, just the vocabulary. Drops land at random, each one echoed behind
+itself three times by `loop`, and every echo drawn as a ring that grows and
+fades on its own age. `curve` caps how far the colour may travel from what is
+underneath, which is the difference between light on the text and a block of
+paint over it.
+
+Change `kind` to `dot` and drop the `loop` and it is a starfield. Swap
+`scatter` for a `threshold` over `noise` and the same rings land on the
+structure of the noise instead of at random.
 
 </details>
 

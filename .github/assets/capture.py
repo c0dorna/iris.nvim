@@ -295,7 +295,7 @@ vim.opt.showcmd = false
 vim.opt.fillchars = {{ eob = ' ' }}
 vim.cmd('syntax on')
 vim.cmd('colorscheme habamax')
-vim.cmd('edit {ROOT}/lua/iris/fx/oceanic.lua')
+vim.cmd('edit {ROOT}/lua/iris/nodes/point.lua')
 vim.cmd('normal! 1G')
 require('iris').setup({{}})
 '''
@@ -306,6 +306,10 @@ def record(scene, frames):
     nv = Nvim(['nvim', '--embed', '--clean', '--cmd', f'set rtp^={ROOT}'])
     nv.call('nvim_ui_attach', COLS, ROWS, {'rgb': True, 'ext_linegrid': True})
     nv.lua(SETUP)
+    # `before` runs ahead of the effect: splitting a window, moving the cursor,
+    # anything the scene needs the editor to be doing rather than iris
+    if scene.get('before'):
+        nv.lua(scene['before'])
     nv.lua(scene['setup'])
     # the command reports what it applied; that line is feedback, not part of the picture
     nv.lua("vim.api.nvim_echo({}, false, {}) vim.cmd('redraw')")
@@ -345,43 +349,60 @@ def gif(frames, path):
 # drift from the code: change one and the other stops matching. Scenes with no snippet in the README
 # yet are kept here because they are what the next examples are being shaped from.
 SCENES = {
-    # 1: every group in the window rotating through the wheel together
+    # Each one shows a different mechanism. Two that look alike are worth one
+    # slot between them, however different the wiring behind them is.
+
+    # a recolor chain over every group the pane resolves
     'rainbow': {'setup': "vim.cmd('Iris window rainbow(speed=0.42)')"},
-    # 7: the same look, now a wiring of primitives rather than a named effect
-    'rain': {'setup': "vim.cmd('Iris background rain(density=0.003)')"},
+
+    # the founding use case, and a condition: the pane you are not in dims.
+    # Static by nature, so it is a picture rather than a film.
+    'dim': {'still': True,
+            'before': "vim.cmd('vsplit') vim.cmd('wincmd l') "
+                      "vim.cmd('edit ' .. vim.fn.getcwd() .. '/lua/iris/recipes.lua') "
+                      "vim.cmd('wincmd h')",
+            'setup': "local n = require('iris.node')\n"
+                     "require('iris').setup({ bindings = { {\n"
+                     "  when = 'unfocused', target = 'window',\n"
+                     "  graph = n.brightness({ factor = 0.45, color = n.saturation({ factor = 0.6 }) }),\n"
+                     "} } })"},
+
+    # points born somewhere, burning, dying, drawn again elsewhere
     'speckle': {'setup': "vim.cmd([[Iris background galaxy(density=0.05, color='#3f4a5c')]])"},
-    'glint': {'setup': "vim.cmd('Iris background glint(speed=0.3)')"},
-    'tvstatic': {'setup': "vim.cmd('Iris void static(amount=0.25)')"},
+
+    # travelling wavefronts, in a colour a shade off the pane's own background
+    'oceanic': {'setup': "vim.cmd([[Iris background oceanic(frequency=2.2, intensity=0.55, "
+                         "speed=0.25, color='#2f3a4d')]])"},
+
+    # scope: one kind of thing moves and nothing else does
+    'comments': {'setup': "local iris, n = require('iris'), require('iris.node')\n"
+                          "iris.apply({\n"
+                          "  target = 'window',\n"
+                          "  groups = { 'Comment', '@comment*' },\n"
+                          "  graph = n.toward({\n"
+                          "    to = '#5dffb1',\n"
+                          "    amount = n.wave({ axis = 'x', frequency = 0, speed = 0.35 }),\n"
+                          "  }),\n"
+                          "})"},
+
+    # the same wiring as the speckle, on the cells instead: foreground, not background
+    'cells': {'setup': "vim.cmd([[Iris cells galaxy(density=0.5, speed=0.8, color='#ffd27a')]])"},
+
+    # the vocabulary written out, rather than reached through a recipe
     'wiring': {'setup': "local iris, n = require('iris'), require('iris.node')\n"
                         "iris.apply({ target = 'background', graph = n.colorize({\n"
-                        "  of = n.shape({\n"
-                        "    at = n.loop({ of = n.scatter({ density = 0.015, speed = 0.8 }), times = 3, delay = 0.2 }),\n"
-                        "    kind = 'ring',\n"
-                        "    radius = n.envelope({ from = 0.4, to = 6, shape = 'ease_out' }),\n"
-                        "    fade = n.envelope({ from = 0.9, to = 0, shape = 'linear' }),\n"
+                        "  of = n.curve({\n"
+                        "    of = n.shape({\n"
+                        "      at = n.loop({ of = n.scatter({ density = 0.0035, speed = 0.7 }),\n"
+                        "                    times = 3, delay = 0.2, decay = 0.55 }),\n"
+                        "      kind = 'ring', thickness = 0.28,\n"
+                        "      radius = n.envelope({ from = 0.5, to = 5.5, shape = 'ease_out' }),\n"
+                        "      fade = n.envelope({ from = 0.9, to = 0 }),\n"
+                        "    }),\n"
+                        "    to = 0.5,\n"
                         "  }),\n"
                         "  color = '#9fd8ff',\n"
                         "}) })"},
-    # 2: a dense field behind the text, the text itself untouched
-    'oceanic': {'setup': "vim.cmd('Iris background oceanic(speed=0.3, frequency=2.4, intensity=0.7)')"},
-    # 3: stars born and dying past the end of every line
-    'galaxy': {'setup': "vim.cmd('Iris void galaxy(density=0.12, speed=0.7)')"},
-    # 4: the same point effect landing on the characters instead of the gaps
-    'cells': {'setup': "vim.cmd('Iris cells galaxy(density=0.1, speed=0.8)')"},
-    # 5: one effect narrowed to the foreground, another to a named set of groups
-    'scope': {'setup': "local iris, fx = require('iris'), require('iris.fx')\n"
-                       "iris.apply({ target = 'window', channels = { 'fg' },\n"
-                       "  effects = { fx.rainbow({ speed = 0.5, min_saturation = 0.65 }) } })\n"
-                       "iris.apply({ target = 'group:chrome',\n"
-                       "  effects = { fx.rainbow({ speed = 0.5, min_saturation = 0.65 }) } })"},
-    # 6: a binding that only runs in insert mode, with the mode changing mid-recording
-    'condition': {'setup': "local fx = require('iris.fx')\n"
-                           "require('iris').setup({ bindings = {\n"
-                           "  { target = 'window', when = 'mode:i',\n"
-                           "    effects = { fx.toward({ color = '#2a6b3f', amount = 0.45 }) } },\n"
-                           "} })",
-                  'at': {8: "vim.api.nvim_feedkeys('i', 'n', false)",
-                         26: "vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<Esc>', true, false, true), 'n', false)"}},
 }
 
 
@@ -389,9 +410,17 @@ def main(names):
     assert FONT, 'no monospace TTF found'
     for name in names:
         t = time.monotonic()
-        path = os.path.join(HERE, f'{name}.gif')
-        size = gif(record(SCENES[name], int(FPS * SECONDS)), path)
-        print(f'{name:12} {size / 1024:7.0f} KiB  {time.monotonic() - t:5.1f}s')
+        scene = SCENES[name]
+        # A scene that does not move is a picture, not a film. Writing a
+        # one-frame GIF would cost several times a PNG for the same image.
+        if scene.get('still'):
+            path = os.path.join(HERE, f'{name}.png')
+            frame = record(scene, 1)[0]
+            frame.save(path, optimize=True)
+        else:
+            path = os.path.join(HERE, f'{name}.gif')
+            gif(record(scene, int(FPS * SECONDS)), path)
+        print(f'{name:14} {os.path.getsize(path) / 1024:7.0f} KiB  {time.monotonic() - t:5.1f}s')
 
 
 if __name__ == '__main__':

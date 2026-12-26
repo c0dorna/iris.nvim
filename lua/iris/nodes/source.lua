@@ -95,7 +95,12 @@ node.register({
     phase = { types = { 'number' }, default = 0 },
   },
   outputs = { out = 'field' },
-  reads_position = true,
+  -- At zero frequency the wave is the same at every cell: a pure oscillator in
+  -- time. Saying otherwise sends a binding to a target with cells, where a
+  -- `groups` scope has nothing to match against and is quietly lost.
+  reads_position = function(args)
+    return (args.frequency == nil and 1 or args.frequency) ~= 0
+  end,
   animated = function(args)
     return (args.speed or 0) ~= 0
   end,

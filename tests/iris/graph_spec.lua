@@ -100,6 +100,15 @@ describe('iris.engine.graph', function()
     assert.is_false(graph.compile(n.hue({ shift = 40 })).animated)
   end)
 
+  it('lets a node say it reads position only for some arguments', function()
+    -- A wave of zero frequency is the same at every cell. Calling it
+    -- positional routes a binding to a target with cells, where a `groups`
+    -- scope has nothing to match against and is quietly lost: that is how a
+    -- comment-only tint came out as a green pane.
+    assert.is_false(graph.compile(n.toward({ to = '#5dffb1', amount = n.wave({ frequency = 0 }) })).reads_position)
+    assert.is_true(graph.compile(n.toward({ to = '#5dffb1', amount = n.wave({ frequency = 2 }) })).reads_position)
+  end)
+
   it('does not call a pure recolor chain position reading', function()
     -- `under` depends on what is on the cell, not on where the cell is.
     -- Marking it positional would route every recolor away from group targets.

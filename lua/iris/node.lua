@@ -47,7 +47,9 @@ M.MARK = '__iris_node'
 ---@field outputs table<string, IrisPortType>
 ---@field scope? 'frame'|'cell'|'auto' Defaults to 'auto': cell if any input is
 ---  cell scoped or the node reads position, frame otherwise
----@field reads_position? boolean Forces cell scope regardless of inputs
+---@field reads_position? boolean|fun(args: table): boolean Whether the node's
+---  output varies with the cell. A predicate when that depends on the
+---  arguments, as it does for a wave of zero frequency.
 ---@field animated? boolean|fun(inputs: table): boolean Whether it varies with time
 ---@field eval fun(self: IrisNode, ctx: table, inputs: table): any
 
