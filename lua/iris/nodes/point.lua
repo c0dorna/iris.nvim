@@ -43,7 +43,10 @@ node.register({
   name = 'scatter',
   reads_position = true,
   inputs = {
-    density = { types = { 'number' }, default = 0.08 },
+    -- A field, not just a number, so how many burn at once can itself be
+    -- driven: by the clock, to make the field breathe, or across the pane, to
+    -- make it denser in one corner than another.
+    density = { types = { 'number', 'field' }, default = 0.08 },
     speed = { types = { 'number' }, default = 0.6 },
     seed = { types = { 'number' }, default = 0 },
   },
@@ -58,13 +61,14 @@ node.register({
     -- forever only breathing. `density` is how many burn at once; every
     -- position is a candidate on every cycle.
     local density, speed, seed = inputs.density, inputs.speed, inputs.seed
+    local flat = density.const
     local hits = {}
     for _, row in ipairs(ctx.rows) do
       for col = 1, ctx.width do
         local offset = hash01(row, col, 3 + seed)
         local phase = ctx.time * speed + offset
         local cycle = math.floor(phase)
-        if hash01(row, col, cycle * 2 + 7 + seed) <= density then
+        if hash01(row, col, cycle * 2 + 7 + seed) <= (flat or density.at(row, col)) then
           hits[#hits + 1] = {
             row = row,
             col = col,

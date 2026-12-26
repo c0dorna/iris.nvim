@@ -302,6 +302,16 @@ require('iris').setup({{}})
 
 
 def record(scene, frames):
+    """Captures `frames` frames covering `SECONDS` of real time.
+
+    Rasterizing a frame costs far more than the output frame interval, so
+    sampling on a fixed schedule simply falls behind: the clip ends up
+    spanning several times the wall time it is written as, and every effect
+    plays back that much too fast. Instead this samples as fast as the machine
+    manages, timestamps each shot, and then picks for each output slot the
+    shot nearest its moment. Duplicates cost almost nothing in a GIF, and the
+    animation finally runs at the speed its parameters describe.
+    """
     # rtp before plugins load, so plugin/iris.lua defines :Iris the way a user has it
     nv = Nvim(['nvim', '--embed', '--clean', '--cmd', f'set rtp^={ROOT}'])
     nv.call('nvim_ui_attach', COLS, ROWS, {'rgb': True, 'ext_linegrid': True})
@@ -314,20 +324,28 @@ def record(scene, frames):
     # the command reports what it applied; that line is feedback, not part of the picture
     nv.lua("vim.api.nvim_echo({}, false, {}) vim.cmd('redraw')")
     time.sleep(.4)
+
     font = ImageFont.truetype(FONT, 15)
     bold = ImageFont.truetype(BOLD or FONT, 15)
-    out = []
-    step = 1.0 / FPS
-    start = time.monotonic()
-    for i in range(frames):
-        target = start + i * step
-        now = time.monotonic()
-        if target > now:
-            time.sleep(target - now)
-        if scene.get('at') and i in scene['at']:
-            nv.lua(scene['at'][i])
-        out.append(draw(nv.screen.snapshot(), font, bold))
+    span = (frames - 1) / FPS if frames > 1 else 0
+    # `at` is keyed by output frame, which is a moment in the clip
+    pending = sorted((k / FPS, src) for k, src in (scene.get('at') or {}).items())
+
+    shots = []
+    begin = time.monotonic()
+    while True:
+        now = time.monotonic() - begin
+        while pending and pending[0][0] <= now:
+            nv.lua(pending.pop(0)[1])
+        shots.append((now, draw(nv.screen.snapshot(), font, bold)))
+        if now >= span:
+            break
     nv.close()
+
+    out = []
+    for k in range(frames):
+        want = k / FPS
+        out.append(min(shots, key=lambda shot: abs(shot[0] - want))[1])
     return out
 
 
@@ -357,18 +375,32 @@ SCENES = {
 
     # the founding use case, and a condition: the pane you are not in dims.
     # Static by nature, so it is a picture rather than a film.
-    'dim': {'still': True,
-            'before': "vim.cmd('vsplit') vim.cmd('wincmd l') "
+    'dim': {'before': "vim.cmd('vsplit') vim.cmd('wincmd l') "
                       "vim.cmd('edit ' .. vim.fn.getcwd() .. '/lua/iris/recipes.lua') "
                       "vim.cmd('wincmd h')",
             'setup': "local n = require('iris.node')\n"
                      "require('iris').setup({ bindings = { {\n"
                      "  when = 'unfocused', target = 'window',\n"
                      "  graph = n.brightness({ factor = 0.45, color = n.saturation({ factor = 0.6 }) }),\n"
-                     "} } })"},
+                     "} } })",
+            # focus moves at a third and two thirds, so the dimming swaps twice
+            # and the clip ends where it started
+            'at': {12: "vim.cmd('wincmd w')", 24: "vim.cmd('wincmd w')"}},
 
     # points born somewhere, burning, dying, drawn again elsewhere
-    'speckle': {'setup': "vim.cmd([[Iris background galaxy(density=0.05, color='#3f4a5c')]])"},
+    'speckle': {'setup': "local iris, n, r = require('iris'), require('iris.node'), require('iris.recipes')\n"
+                         "-- the clock has been running since setup, so the trough is placed where\n"
+                         "-- the first frame will be rather than at zero\n"
+                         "local LOOP = 2.4\n"
+                         "local start = require('iris.scheduler').now() / 1000 + 0.4\n"
+                         "iris.apply({ target = 'background', graph = r.galaxy({\n"
+                         "  density = n.math({\n"
+                         "    a = n.wave({ frequency = 0, speed = 1 / LOOP, phase = -0.25 - start / LOOP }),\n"
+                         "    b = 0.9,\n"
+                         "    op = 'mul',\n"
+                         "  }),\n"
+                         "  color = '#3f4a5c',\n"
+                         "}) })"},
 
     # travelling wavefronts, in a colour a shade off the pane's own background
     'oceanic': {'setup': "vim.cmd([[Iris background oceanic(frequency=2.2, intensity=0.55, "

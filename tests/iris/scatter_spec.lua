@@ -22,12 +22,19 @@ local function ctx(time)
   }
 end
 
+---Calls a node's `eval` the way the graph would, lifting a plain number into
+---the value shape a port that accepts a field hands over.
 ---@param node IrisNode
 ---@param time number
 ---@param args table
 ---@return table hits
 local function hits(node, time, args)
-  return node.spec.eval(node, ctx(time), args)
+  local lift = require('iris.nodes.value').lift
+  local resolved = {}
+  for key, v in pairs(args) do
+    resolved[key] = (key == 'density' and type(v) == 'number') and lift(v) or v
+  end
+  return node.spec.eval(node, ctx(time), resolved)
 end
 
 ---@param wiring IrisNode

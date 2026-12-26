@@ -100,6 +100,28 @@ describe('iris.engine.graph', function()
     assert.is_false(graph.compile(n.hue({ shift = 40 })).animated)
   end)
 
+  it('lets how many points burn at once be driven rather than set', function()
+    -- density as a field is what makes a speckle breathe: almost empty,
+    -- almost full, almost empty again, on a wave of zero frequency
+    local breath = n.math({ a = n.wave({ frequency = 0, speed = 1 }), b = 0.9, op = 'mul' })
+    local compiled = graph.compile(recipes.galaxy({ density = breath }))
+    assert.is_true(compiled.animated)
+    local function lit(time)
+      local out = graph.run(compiled, ctx(time))
+      local count = 0
+      for row = 1, 24 do
+        for col = 1, 80 do
+          if out.at(row, col) ~= nil then
+            count = count + 1
+          end
+        end
+      end
+      return count
+    end
+    -- a full turn of the wave: trough, crest, trough
+    assert.is_true(lit(0.25) > lit(0.75) * 4)
+  end)
+
   it('lets a node say it reads position only for some arguments', function()
     -- A wave of zero frequency is the same at every cell. Calling it
     -- positional routes a binding to a target with cells, where a `groups`
@@ -151,8 +173,8 @@ describe('iris node vocabulary', function()
     local once = n.scatter({ density = 0.3, speed = 0.5 })
     local many = n.loop({ of = once, times = 3, delay = 0.2, decay = 0.5 })
     local c = ctx(0.7)
-    local a = #once.spec.eval(once, c, { density = 0.3, speed = 0.5, seed = 0 })
-    local hits = once.spec.eval(once, c, { density = 0.3, speed = 0.5, seed = 0 })
+    local a = #once.spec.eval(once, c, { density = require('iris.nodes.value').lift(0.3), speed = 0.5, seed = 0 })
+    local hits = once.spec.eval(once, c, { density = require('iris.nodes.value').lift(0.3), speed = 0.5, seed = 0 })
     local b = #many.spec.eval(many, c, { of = hits, times = 3, delay = 0.2, decay = 0.55 })
     assert.is_true(b > a)
     for _, hit in ipairs(many.spec.eval(many, c, { of = hits, times = 3, delay = 0.2, decay = 0.55 })) do
@@ -166,7 +188,11 @@ describe('iris node vocabulary', function()
     local node = n.scatter({ density = 0.2, speed = 1 })
     local function cells_at(time)
       local seen = {}
-      for _, hit in ipairs(node.spec.eval(node, ctx(time), { density = 0.2, speed = 1, seed = 0 })) do
+      for _, hit in
+        ipairs(
+          node.spec.eval(node, ctx(time), { density = require('iris.nodes.value').lift(0.2), speed = 1, seed = 0 })
+        )
+      do
         seen[hit.row * 4096 + hit.col] = true
       end
       return seen

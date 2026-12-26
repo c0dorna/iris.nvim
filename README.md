@@ -17,7 +17,7 @@ output, so what you see is what it drew. No two show the same mechanism.
 <details>
 <summary><b>Dim the pane you are not in</b></summary>
 
-![unfocused dimming](.github/assets/dim.png)
+![unfocused dimming](.github/assets/dim.gif)
 
 ```lua
 local n = require('iris.node')
@@ -30,11 +30,12 @@ require('iris').setup({
 })
 ```
 
-The effect iris was written for. Two pieces chained, saturation first and
-brightness over what it produced. Both scale rather than subtract, which is
-why the dimmed pane keeps its relationships instead of crushing toward black,
-and why a transparent background stays transparent rather than turning into a
-hole in the wallpaper.
+The effect iris was written for, following the cursor between two panes. Two
+pieces chained, saturation first and brightness over what it produced. Both
+scale rather than subtract, which is why the dimmed pane keeps its
+relationships instead of crushing toward black, and why a transparent
+background stays transparent rather than turning into a hole in the
+wallpaper.
 
 </details>
 
@@ -59,14 +60,29 @@ wrapped, which is what keeps the cycle from showing a seam once a turn.
 
 ![background speckle](.github/assets/speckle.gif)
 
-```vim
-:Iris background galaxy(density=0.05, color='#3f4a5c')
+```lua
+local iris, n, r = require('iris'), require('iris.node'), require('iris.recipes')
+
+iris.apply({ target = 'background', graph = r.galaxy({
+  density = n.math({
+    a = n.wave({ frequency = 0, speed = 1 / 2.4 }),
+    b = 0.9,
+    op = 'mul',
+  }),
+  color = '#3f4a5c',
+}) })
 ```
 
 Not an effect iris has; a wiring it knows, of `scatter` into `shape` into
 `colorize`. Points are born somewhere, burn, die and are drawn again
 elsewhere, so no cell stays lit. A colour near the pane's own background is
 what keeps it from fighting the text.
+
+How many burn at once is itself wired here rather than set. A wave of zero
+frequency is the same at every cell, so it is a pure oscillator in time, and
+feeding it to `density` makes the field breathe: almost empty, almost full,
+almost empty again. `:Iris background galaxy(density=0.05)` is the same look
+held still.
 
 </details>
 
