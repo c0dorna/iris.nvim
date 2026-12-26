@@ -55,6 +55,22 @@ describe('iris.match spans', function()
     assert.is_true(#matcher.spans(line, { pattern = '%s*' }) > 0)
   end)
 
+  it('scans only as far as the pane can show', function()
+    -- A line is as long as the file makes it. A minified one can be
+    -- megabytes, and scanning all of it every frame, for cells nobody can
+    -- see, is the same unbounded-work trap as walking a fold's whole range.
+    local long = string.rep('x', 200000) .. 'needle'
+    assert.equals(0, #matcher.spans(long, { pattern = 'needle' }, 120))
+    assert.equals(1, #matcher.spans(long, { pattern = 'needle' }))
+  end)
+
+  it('clips a span that starts on screen and runs off it', function()
+    local spans = matcher.spans('ab ' .. string.rep('z', 50), { pattern = 'z+' }, 10)
+    assert.equals(1, #spans)
+    assert.equals(4, spans[1][1])
+    assert.equals(10, spans[1][2], 'never reports a column past the bound')
+  end)
+
   it('survives a pattern Lua cannot compile', function()
     assert.same({}, matcher.spans(line, { pattern = '%f' }))
   end)

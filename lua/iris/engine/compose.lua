@@ -168,6 +168,7 @@ function M.layer(matched, base, ctx)
   ---@field animated boolean Whether any composed effect varies with `ctx.time`
   ---@field spatial boolean Whether any composed effect is position-driven
   ---@field recolor boolean Whether any composed effect consumes an existing colour
+  ---@field answers table<string, boolean> Which per-cell queries can answer
   ---@field errors { binding: number, effect: string, message: string }[]
   local layer = {
     key = cache_key(effects) .. '#' .. cache_key(fields) .. '#' .. cache_key(points) .. '#' .. table.concat(
@@ -177,6 +178,15 @@ function M.layer(matched, base, ctx)
     animated = animated,
     spatial = #fields > 0 or #points > 0 or spatial_graph,
     recolor = #effects > 0 or #graphs > 0,
+    -- Which of the per-cell queries can produce anything at all. The painter
+    -- asks all four every frame; this is what stops three of them walking
+    -- every visible cell to be told nil.
+    answers = {
+      at = #fields > 0,
+      point_at = #points > 0,
+      graph_at = spatial_graph,
+      recolor_at = #effects > 0 or flat_graph,
+    },
     errors = {},
     _cache = {},
     _failed = {},

@@ -11,9 +11,44 @@ end
 ---@param x number
 ---@param y number
 ---@return number
+---Lattice hashes already computed, as `memo[x][y]`.
+---
+---A field is sampled per cell but hashed per lattice point, and a smooth one
+---visits very few: an oceanic frame on a 120x48 pane makes 69,120 hash calls
+---against 208 distinct points, a reuse factor of 332. The hash is pure, so
+---remembering it is free of consequence and removes almost all of the trig.
+---@type table<number, table<number, number>>
+local memo = {}
+local remembered = 0
+
+---Panning a field with the clock walks the lattice forever, so the table is
+---dropped once it is larger than any frame could need rather than grown
+---without bound.
+local MEMO_CAP = 8192
+
+---@param x number
+---@param y number
+---@return number
 local function hash(x, y)
+  local row = memo[x]
+  if row ~= nil then
+    local hit = row[y]
+    if hit ~= nil then
+      return hit
+    end
+  else
+    row = {}
+    memo[x] = row
+  end
+  if remembered >= MEMO_CAP then
+    memo = { [x] = row }
+    remembered = 0
+  end
   local s = math.sin(x * 127.1 + y * 311.7) * 43758.5453
-  return s - math.floor(s)
+  s = s - math.floor(s)
+  row[y] = s
+  remembered = remembered + 1
+  return s
 end
 
 ---Smoothstep. Cubic rather than linear so the lattice does not show up as

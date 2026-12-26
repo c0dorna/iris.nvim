@@ -24,9 +24,11 @@ local quantize = require('iris.engine.quantize')
 ---@field over_text boolean Paint the columns where characters are
 ---@field past_text boolean Paint the columns past end of line
 ---@field point_channel 'fg'|'bg' Which channel a point effect writes
----@field columns? fun(line_nr: number, text: string): table<number, boolean>|nil
+---@field columns? fun(line_nr: number, text: string, visible: number): table<number, boolean>|nil
 ---  Restricts painting to the columns this returns, for a target that owns
----  some of a line rather than all of it. Nil means the whole line.
+---  some of a line rather than all of it. Nil means the whole line. `visible`
+---  is the last column the pane can show, so a callback that scans the text
+---  can stop there rather than walking a line that may be megabytes long.
 
 ---@param target IrisTarget
 ---@param layer IrisLayer
@@ -67,7 +69,7 @@ function M.paint(target, layer, spec)
       local graph_row = graphs.cells[line_nr]
       -- A target that owns part of a line says which part; one that owns the
       -- whole line says nothing and pays nothing.
-      local owned = spec.columns ~= nil and spec.columns(line_nr, text) or nil
+      local owned = spec.columns ~= nil and spec.columns(line_nr, text, region.width) or nil
       if spec.columns == nil or owned ~= nil then
         ---A point is its own light source and takes the cell; a field is the
         ---surface behind it; a recolor is the surface itself, showing wherever

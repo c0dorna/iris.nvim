@@ -124,8 +124,10 @@ function M.realize(target, layer)
     -- A pattern matches text, and there is none past the end of a line.
     past_text = false,
     point_channel = 'fg',
-    columns = function(_, text)
-      return matcher.columns(text, rule)
+    columns = function(_, text, visible)
+      -- Bounded by the pane, plus one character so a frontier pattern can
+      -- still see what follows the last visible column.
+      return matcher.columns(text, rule, visible + 1)
     end,
   })
 end

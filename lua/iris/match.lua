@@ -75,11 +75,19 @@ end
 ---rejected: `%s*` is a mistake, not a reason to break the frame.
 ---@param line string
 ---@param rule IrisPatternRule
+---@param limit? number Last column worth matching; beyond it nothing is visible
 ---@return { [1]: number, [2]: number }[]
-function M.spans(line, rule)
+function M.spans(line, rule, limit)
   local spans = {}
   if line == nil or line == '' then
     return spans
+  end
+  -- A line is as long as the file makes it, and a minified one can be
+  -- megabytes. Only what is on screen can be painted, so only that much is
+  -- worth scanning: without this a single long line costs its whole length
+  -- every frame, for cells nobody can see.
+  if limit ~= nil and #line > limit then
+    line = line:sub(1, limit)
   end
   -- Only the line is folded. Folding the pattern too would rewrite `%W` as
   -- `%w` and turn "not a word character" into its opposite.
@@ -91,10 +99,13 @@ function M.spans(line, rule)
     if not found_ok or from == nil then
       break
     end
+    if limit ~= nil and from > limit then
+      break
+    end
     if to < from then
       at = from + 1
     else
-      spans[#spans + 1] = { from, to }
+      spans[#spans + 1] = { from, math.min(to, limit or to) }
       at = to + 1
     end
   end
@@ -105,9 +116,10 @@ end
 ---The painter asks per column, so a set beats a list it would have to scan.
 ---@param line string
 ---@param rule IrisPatternRule
+---@param limit? number Last column worth matching
 ---@return table<number, boolean>|nil nil when nothing matched
-function M.columns(line, rule)
-  local found = M.spans(line, rule)
+function M.columns(line, rule, limit)
+  local found = M.spans(line, rule, limit)
   if #found == 0 then
     return nil
   end

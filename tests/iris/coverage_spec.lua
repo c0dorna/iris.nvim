@@ -20,6 +20,59 @@ local function painted_rows(ns, buf)
   return rows
 end
 
+describe('iris.engine.quantize', function()
+  local color = require('iris.color')
+
+  -- The palette inlines the quantizing that `color.quantize` spells out,
+  -- because calling it per cell cost a pow, a closure and a table 5,520 times
+  -- a frame. Inlining it is only safe while the two agree exactly.
+  it('snaps a colour exactly as color.quantize does', function()
+    local region = { topline = 1, botline = 1, lines = { 1 }, width = 9, height = 1 }
+    for _, k in ipairs({ 8, 27, 64, 216 }) do
+      local wanted, got = {}, {}
+      local layer = {
+        answers = { at = true },
+        at = function(_, _, col)
+          local rgb = { r = col * 28 - 20, g = 255 - col * 31, b = col * col }
+          wanted[#wanted + 1] = color.quantize(rgb, k)
+          return rgb
+        end,
+      }
+      local palette = quantize.palette(layer, region, k, 'at', 'bg')
+      for col = 1, region.width do
+        got[#got + 1] = palette.colors[palette.cells[1][col]]
+      end
+      assert.same(wanted, got, 'disagreed at k = ' .. k)
+    end
+  end)
+
+  it('skips a query the layer cannot answer, instead of walking every cell', function()
+    local asked = 0
+    local layer = {
+      answers = { at = false },
+      at = function()
+        asked = asked + 1
+        return { r = 1, g = 2, b = 3 }
+      end,
+    }
+    local out = quantize.palette(layer, { topline = 1, botline = 40, width = 200, height = 40 }, 64, 'at', 'bg')
+    assert.equals(0, asked)
+    assert.same({}, out.colors)
+  end)
+
+  it('still walks when a layer does not say what it answers', function()
+    local asked = 0
+    local layer = {
+      at = function()
+        asked = asked + 1
+        return nil
+      end,
+    }
+    quantize.palette(layer, { topline = 1, botline = 2, lines = { 1, 2 }, width = 3, height = 2 }, 64, 'at', 'bg')
+    assert.equals(6, asked)
+  end)
+end)
+
 describe('iris spatial coverage', function()
   before_each(function()
     iris.reset()
