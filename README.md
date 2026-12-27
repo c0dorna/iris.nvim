@@ -1,4 +1,4 @@
-# <img src=".github/assets/iris.png" height="120" align="center" alt=""> iris.nvim
+# <img src=".github/assets/iris.png" height="120" align="center" alt=""> Iris
 
 Composable visual effects for Neovim, applied to configurable targets under
 configurable conditions. "Dim the pane that is out of focus" and "cycle a
@@ -10,7 +10,7 @@ rainbow. Both halves of the plugin.
 
 ## Examples
 
-Seven things iris does, each with the exact code that produced the recording.
+Nine things iris does, each with the exact code that produced the recording.
 Every clip is a real Neovim session: the frames come from Neovim's own render
 output, so what you see is what it drew. No two show the same mechanism.
 
