@@ -84,6 +84,28 @@ describe('iris.api', function()
     end
   end)
 
+  it('ends a one-shot on the focused window while another window is open', function()
+    -- Each window keeps its own memory of when a one-shot started: with one memory
+    -- for all of them, the unfocused window disarmed it on every frame and the
+    -- focused one fired it anew, so the burst never ended.
+    local scheduler = require('iris.scheduler')
+    local now, clock = 0, scheduler.now
+    scheduler.now = function()
+      return now
+    end
+    iris.setup({ bindings = { { when = 'focused', once = 1.0, target = 'window', effects = { support.scale(0.5) } } } })
+    vim.cmd('vsplit')
+    local focused = vim.api.nvim_get_current_win()
+    iris.refresh()
+    local painted = vim.api.nvim_get_hl_ns({ winid = focused }) > 0
+    now = 2000
+    iris.refresh()
+    local after = vim.api.nvim_get_hl_ns({ winid = focused })
+    scheduler.now = clock
+    assert.is_true(painted, 'the burst did not fire')
+    assert.equals(0, after, 'the burst did not end')
+  end)
+
   it('keeps Normal background absent in both namespaces', function()
     iris.setup({ bindings = { { when = 'unfocused', target = 'window', effects = { support.scale(0.5) } } } })
     vim.cmd('vsplit')

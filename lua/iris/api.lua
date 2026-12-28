@@ -70,6 +70,16 @@ M.transient = {}
 ---@type table<table, { start: number }>
 local lifetimes = {}
 
+---When each one-shot binding started on `target`. Kept per window, so that a
+---condition false on one window does not disarm the binding on another.
+---@param target IrisTarget
+---@return table
+local function per_target(target)
+  local id = target_id(target)
+  lifetimes[id] = lifetimes[id] or {}
+  return lifetimes[id]
+end
+
 ---Config bindings followed by transient ones. Transient bindings come last so
 ---their recolor effects apply last, which is what reads as "on top" when you
 ---are trying something out over an existing binding.
@@ -241,7 +251,9 @@ function M.refresh()
     local matched = enabled
         and resolve.resolve(all_bindings(), state.target_state(base_target), {
           now = scheduler.now(),
-          memory = lifetimes,
+          -- one memory per window: a one-shot that fires on focus starts and ends
+          -- on each window by itself
+          memory = per_target(base_target),
           ages = ages,
         })
       or {}
