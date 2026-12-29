@@ -108,6 +108,22 @@ describe('iris named group sets', function()
     assert.same(before, vim.api.nvim_get_hl(0, { name = 'StatusLine', link = false }))
   end)
 
+  -- A plugin may define its groups only once it is used, after iris already
+  -- targets them, and as `default = true` so a colorscheme can take over.
+  -- Writing an undefined group would define it empty, and that definition
+  -- would then win over the plugin's own.
+  it('leaves a group alone until something defines it', function()
+    local layer, target = layer_of({ support.scale(0.5) }, 'group:late')
+    config.options.groups.late = { 'IrisLateGroup' }
+    groups.realize(target, layer)
+    assert.same({}, vim.api.nvim_get_hl(0, { name = 'IrisLateGroup', link = false }))
+    vim.api.nvim_set_hl(0, 'IrisLateGroup', { default = true, bg = 0x806040 })
+    groups.realize(target, layer)
+    assert.equals(0x403020, vim.api.nvim_get_hl(0, { name = 'IrisLateGroup', link = false }).bg)
+    groups.clear(target)
+    assert.equals(0x806040, vim.api.nvim_get_hl(0, { name = 'IrisLateGroup', link = false }).bg)
+  end)
+
   -- `chrome_groups` named the one set that existed before sets were named.
   it('still accepts chrome_groups, as the chrome set', function()
     iris.setup({ fps = 0, chrome_groups = { 'airline_a' }, bindings = {} })

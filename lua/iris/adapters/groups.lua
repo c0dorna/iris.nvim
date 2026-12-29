@@ -79,10 +79,15 @@ function M.recolor(key, layer)
   original[key] = saved
   for _, name in ipairs(M.members(key)) do
     if saved[name] == nil then
-      saved[name] = vim.api.nvim_get_hl(0, { name = name, link = false })
+      local found = vim.api.nvim_get_hl(0, { name = name, link = false })
+      -- Undefined yet: writing it would define it empty, and a plugin's later
+      -- `default = true` definition would then never land. Read again next frame.
+      -- `default` itself is dropped, or every write here would be ignored.
+      found.default = nil
+      saved[name] = next(found) ~= nil and found or nil
     end
     local def = vim.deepcopy(saved[name])
-    if def.link == nil then
+    if def ~= nil and def.link == nil then
       for _, channel in ipairs(CHANNELS) do
         if type(def[channel]) == 'number' then
           def[channel] = color.rgb_to_num(layer:transform_color(color.num_to_rgb(def[channel]), name, channel))
