@@ -27,7 +27,9 @@ local function paint(ns, layer)
       vim.api.nvim_set_hl(ns, name, { link = def.link })
     else
       local resolved = layer:for_group(name)
-      if resolved ~= nil then
+      -- An empty group is left out rather than written empty: an empty NormalNC
+      -- here would win over this namespace's Normal in a window without focus.
+      if resolved ~= nil and next(resolved) ~= nil then
         vim.api.nvim_set_hl(ns, name, resolved)
       end
     end

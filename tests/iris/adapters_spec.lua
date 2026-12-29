@@ -45,6 +45,19 @@ describe('iris.adapters', function()
       assert.equals(0x7f7f7f, dimmed.fg)
     end)
 
+    -- An empty NormalNC in a window's namespace is not "nothing": Neovim takes
+    -- it over the namespace's Normal for the window without the focus, which
+    -- then draws its text in the global colours, undimmed.
+    it('writes no group that has nothing to write', function()
+      vim.api.nvim_set_hl(0, 'NormalNC', {})
+      state.bump_generation()
+      local target = state.window_targets()[1]
+      adapters.get('window').realize(target, fresh_layer())
+      local ns = vim.api.nvim_get_hl_ns({ winid = target.win })
+      assert.is_nil(vim.api.nvim_get_hl(ns, {}).NormalNC)
+      assert.equals(0x7f7f7f, vim.api.nvim_get_hl(ns, { name = 'Normal', link = false }).fg)
+    end)
+
     it('halves an existing background but never invents one', function()
       local target = state.window_targets()[1]
       adapters.get('window').realize(target, fresh_layer())
