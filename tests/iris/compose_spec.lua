@@ -20,6 +20,21 @@ local function binding(effects)
 end
 
 describe('iris.engine.compose', function()
+  -- The key names the namespace a window adapter paints. Two layers with
+  -- different wirings sharing one would let an animated one repaint the colours
+  -- of a window that another binding dims, every frame.
+  it('keys layers of different wirings apart, even of the same node kind', function()
+    local n = require('iris.node')
+    local dim =
+      compose.layer({ { when = 'always', target = 'window', graph = n.brightness({ factor = 0.5 }) } }, base, ctx)
+    local glow =
+      compose.layer({ { when = 'always', target = 'window', graph = n.brightness({ factor = 1.5 }) } }, base, ctx)
+    assert.are_not.equal(dim.key, glow.key)
+    local wiring = n.brightness({ factor = 0.5 })
+    local again = { when = 'always', target = 'window', graph = wiring }
+    assert.equals(compose.layer({ again }, base, ctx).key, compose.layer({ again }, base, ctx).key)
+  end)
+
   it('transforms fg without inventing a bg', function()
     local layer = compose.layer({ binding({ support.scale(0.5) }) }, base, ctx)
     local def = layer:for_group('Normal')

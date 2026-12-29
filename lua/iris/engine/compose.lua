@@ -36,6 +36,23 @@ function M.graphs_of(binding)
   return out
 end
 
+---One id per wiring, for layer keys. Not `tostring`: a node prints as its
+---kind, so two different brightness wirings would share a key, and with it the
+---namespace a window adapter paints.
+local wiring_ids, next_wiring_id = setmetatable({}, { __mode = 'k' }), 0
+
+---@param wiring table
+---@return string
+local function wiring_id(wiring)
+  local id = wiring_ids[wiring]
+  if id == nil then
+    next_wiring_id = next_wiring_id + 1
+    id = 'graph' .. next_wiring_id
+    wiring_ids[wiring] = id
+  end
+  return id
+end
+
 ---@param effects { binding: number, effect: IrisEffect, scope: table|nil }[]
 ---@return string
 local function cache_key(effects)
@@ -141,7 +158,7 @@ function M.layer(matched, base, ctx)
       if built_ok then
         graphs[#graphs + 1] =
           { binding = bi, compiled = compiled, scope = scope, node = wiring, origin = binding.origin or binding }
-        graph_keys[#graph_keys + 1] = tostring(wiring) .. vim.inspect(scope, { newline = '', indent = '' })
+        graph_keys[#graph_keys + 1] = wiring_id(wiring) .. vim.inspect(scope, { newline = '', indent = '' })
         animated = animated or compiled.animated
         spatial_graph = spatial_graph or compiled.reads_position
         flat_graph = flat_graph or not compiled.reads_position
